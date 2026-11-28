@@ -1,3 +1,4 @@
+import { su } from "@tscircuit/circuit-json-util"
 import type {
   AnyCircuitElement,
   PcbBoard,
@@ -147,8 +148,15 @@ export const drawSoldermaskLayer = ({
     },
   })
   setDrawerBounds(drawer, bounds)
+  const panel = su(elements).pcb_panel.list()[0]
+  const skipPanelMask =
+    panel?.covered_with_solder_mask === false &&
+    su(elements).pcb_board.list().length > 0
   const elementsWithoutAnnotationsOrKeepouts = elements.filter(
-    (element) => element.type !== "pcb_keepout" && !isPcbAnnotation(element),
+    (element) =>
+      element.type !== "pcb_keepout" &&
+      !isPcbAnnotation(element) &&
+      (!skipPanelMask || element.type !== "pcb_panel"),
   )
 
   // Let circuit-to-canvas handle board/panel soldermask composition internally.

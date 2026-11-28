@@ -1,13 +1,16 @@
+import type { Geom3 } from "@jscad/modeling/src/geometries/types"
 import { su } from "@tscircuit/circuit-json-util"
-import type { AnyCircuitElement, PcbPanel } from "circuit-json"
+import type { AnyCircuitElement, PcbBoard } from "circuit-json"
 import Debug from "debug"
 import * as THREE from "three"
 import { SVGRenderer } from "three/examples/jsm/renderers/SVGRenderer.js"
+import { BoardGeomBuilder } from "./BoardGeomBuilder"
 import { createSimplifiedBoardGeom } from "./soup-to-3d"
 import { createCadCableObject, getCadCables } from "./three-components/CadCable"
 import { createBoardMaterial } from "./utils/create-board-material"
 import { createGeometryFromPolygons } from "./utils/create-geometry-from-polygons"
 import { getBoardEdgeColor } from "./utils/get-board-edge-color"
+import { getBoardsInPanel, resolveViewerBoard } from "./utils/panel-board"
 import { renderComponent } from "./utils/render-component"
 
 interface CircuitToSvgOptions {
@@ -32,6 +35,61 @@ interface CircuitToSvgOptions {
 }
 
 const log = Debug("tscircuit:3d-viewer:convert-circuit-json-to-3d-svg")
+
+function buildDetailedPanelGeoms(circuitJson: AnyCircuitElement[]): Geom3[] {
+  let builtGeoms: Geom3[] = []
+  const builder = new BoardGeomBuilder(circuitJson, (geoms) => {
+    builtGeoms = geoms
+  })
+  while (!builder.step(100)) {}
+  return builtGeoms.length > 0 ? builtGeoms : builder.getGeoms()
+}
+
+function addPanelChildOutlines({
+  scene,
+  boardsInPanel,
+  outlineZ,
+}: {
+  scene: THREE.Scene
+  boardsInPanel: PcbBoard[]
+  outlineZ: number
+}) {
+  const outlineMaterial = new THREE.LineBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.65,
+  })
+  for (const board of boardsInPanel) {
+    const points2d =
+      board.outline && board.outline.length >= 3
+        ? board.outline
+        : board.width && board.height
+          ? [
+              {
+                x: board.center.x - board.width / 2,
+                y: board.center.y - board.height / 2,
+              },
+              {
+                x: board.center.x + board.width / 2,
+                y: board.center.y - board.height / 2,
+              },
+              {
+                x: board.center.x + board.width / 2,
+                y: board.center.y + board.height / 2,
+              },
+              {
+                x: board.center.x - board.width / 2,
+                y: board.center.y + board.height / 2,
+              },
+            ]
+          : null
+    if (!points2d || points2d.length < 3) continue
+    const lineGeometry = new THREE.BufferGeometry().setFromPoints(
+      points2d.map((pt) => new THREE.Vector3(pt.x, pt.y, outlineZ)),
+    )
+    scene.add(new THREE.LineLoop(lineGeometry, outlineMaterial))
+  }
+}
 
 export async function convertCircuitJsonTo3dSvg(
   circuitJson: AnyCircuitElement[],
@@ -102,35 +160,48 @@ export async function convertCircuitJsonTo3dSvg(
     }
   }
 
+  const panels = su(circuitJson).pcb_panel.list()
   const boards = su(circuitJson).pcb_board.list()
-  const firstPanel = circuitJson.find(
-    (circuitElement): circuitElement is PcbPanel =>
-      circuitElement.type === "pcb_panel",
-  )
-  const boardData = firstPanel
-    ? boards.find((board) => board.pcb_panel_id === firstPanel.pcb_panel_id)
-    : boards.find((board) => !board.pcb_panel_id)
+  const viewerBoard = resolveViewerBoard(circuitJson)
+  const hasPanel = panels.length > 0
 
   // Add board geometry after components
-  const boardGeom = createSimplifiedBoardGeom(circuitJson)
-  if (boardGeom) {
+  const boardGeoms = hasPanel
+    ? buildDetailedPanelGeoms(circuitJson)
+    : createSimplifiedBoardGeom(circuitJson)
+  if (boardGeoms.length > 0) {
     const edgeColor = getBoardEdgeColor({
-      material: boardData?.material ?? "fr4",
-      solder_mask_color: boardData?.solder_mask_color,
+      material: viewerBoard?.material ?? "fr4",
+      solder_mask_color: viewerBoard?.solder_mask_color,
     })
 
-    for (const geom of boardGeom) {
-      const g = geom as any
-      if (!g.polygons || g.polygons.length === 0) continue
-      const geometry = createGeometryFromPolygons(g.polygons)
+    boardGeoms.forEach((geom, index) => {
+      if (!geom.polygons || geom.polygons.length === 0) return
+      const geometry = createGeometryFromPolygons(geom.polygons)
+      const geomColor =
+        index > 0 && geom.color
+          ? new THREE.Color(geom.color[0], geom.color[1], geom.color[2])
+          : edgeColor
 
       const material = createBoardMaterial({
-        material: boardData?.material,
-        color: edgeColor,
+        material: viewerBoard?.material,
+        color: geomColor,
         side: THREE.DoubleSide,
       })
       const mesh = new THREE.Mesh(geometry, material)
       scene.add(mesh)
+    })
+
+    if (hasPanel) {
+      const boardsInPanel = getBoardsInPanel({
+        boards,
+        panelId: panels[0]!.pcb_panel_id,
+      })
+      addPanelChildOutlines({
+        scene,
+        boardsInPanel,
+        outlineZ: (viewerBoard?.thickness ?? 1.2) / 2 + 0.02,
+      })
     }
   }
 
