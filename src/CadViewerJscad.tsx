@@ -23,6 +23,7 @@ import {
   type ObjectVisibility,
 } from "./utils/object-visibility"
 import { calculateOutlineBounds } from "./utils/outline-bounds"
+import { resolveViewerBoard } from "./utils/panel-board"
 import { addFauxBoardIfNeeded } from "./utils/preprocess-circuit-json"
 
 interface Props {
@@ -69,52 +70,46 @@ export const CadViewerJscad = forwardRef<
     // Use the new hook to manage board geometry building
     const boardGeom = useBoardGeomBuilder(internalCircuitJson)
 
+    const viewerBoard = useMemo(
+      () =>
+        internalCircuitJson ? resolveViewerBoard(internalCircuitJson) : null,
+      [internalCircuitJson],
+    )
+
     const isFauxBoard = useMemo(() => {
-      if (!internalCircuitJson) return false
-      try {
-        const board = su(internalCircuitJson).pcb_board.list()[0]
-        return !!board && board.pcb_board_id === "faux-board"
-      } catch (e) {
-        return false
-      }
-    }, [internalCircuitJson])
+      return viewerBoard?.pcb_board_id === "faux-board"
+    }, [viewerBoard])
 
     const boardDimensions = useMemo(() => {
-      if (!internalCircuitJson) return undefined
+      if (!viewerBoard) return undefined
       try {
-        const board = su(internalCircuitJson).pcb_board.list()[0]
-        if (!board) return undefined
-        const bounds = calculateOutlineBounds(board)
+        const bounds = calculateOutlineBounds(viewerBoard)
         return { width: bounds.width, height: bounds.height }
       } catch (e) {
         console.error(e)
         return undefined
       }
-    }, [internalCircuitJson])
+    }, [viewerBoard])
 
     const boardCenter = useMemo(() => {
-      if (!internalCircuitJson) return undefined
+      if (!viewerBoard) return undefined
       try {
-        const board = su(internalCircuitJson).pcb_board.list()[0]
-        if (!board) return undefined
-        const bounds = calculateOutlineBounds(board)
+        const bounds = calculateOutlineBounds(viewerBoard)
         return { x: bounds.centerX, y: bounds.centerY }
       } catch (e) {
         console.error(e)
         return undefined
       }
-    }, [internalCircuitJson])
+    }, [viewerBoard])
 
     const cameraSessionScope = useMemo(() => {
-      if (!internalCircuitJson) return undefined
-      const board = su(internalCircuitJson).pcb_board.list()[0]
-      if (!board) return undefined
+      if (!viewerBoard) return undefined
       return JSON.stringify({
-        pcbBoardId: board.pcb_board_id,
+        pcbBoardId: viewerBoard.pcb_board_id,
         center: boardCenter,
         dimensions: boardDimensions,
       })
-    }, [internalCircuitJson, boardCenter, boardDimensions])
+    }, [viewerBoard, boardCenter, boardDimensions])
 
     const initialCameraPosition = useMemo(() => {
       return getInitialCameraPosition({ boardDimensions, boardCenter })
@@ -126,13 +121,7 @@ export const CadViewerJscad = forwardRef<
     const { stls: boardStls, loading } = useStlsFromGeom(boardGeom)
 
     // Match JscadBoardTextures, which renders a panel in place of its boards.
-    const renderedBoardId = useMemo(() => {
-      const panel = internalCircuitJson.find((e) => e.type === "pcb_panel")
-      if (panel?.type === "pcb_panel") return panel.pcb_panel_id
-      return su(internalCircuitJson)
-        .pcb_board.list()
-        .find((board) => !board.pcb_panel_id)?.pcb_board_id
-    }, [internalCircuitJson])
+    const renderedBoardId = viewerBoard?.pcb_board_id
 
     const cad_components = su(internalCircuitJson)
       .cad_component.list()

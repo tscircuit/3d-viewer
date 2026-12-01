@@ -1,16 +1,30 @@
+import { su } from "@tscircuit/circuit-json-util"
 import type { AnyCircuitElement, PcbBoard, PcbPanel } from "circuit-json"
 import { calculateOutlineBounds } from "../../utils/outline-bounds"
+import {
+  getBoardsInPanel,
+  getNormalizedPanelCenter,
+} from "../../utils/panel-board"
 
-const boundsFromPanel = (panel: PcbPanel) => ({
-  minX: panel.center.x - panel.width / 2,
-  maxX: panel.center.x + panel.width / 2,
-  minY: panel.center.y - panel.height / 2,
-  maxY: panel.center.y + panel.height / 2,
-  width: panel.width,
-  height: panel.height,
-  centerX: panel.center.x,
-  centerY: panel.center.y,
-})
+const boundsFromPanel = ({
+  panel,
+  boardsInPanel,
+}: {
+  panel: PcbPanel
+  boardsInPanel: PcbBoard[]
+}) => {
+  const center = getNormalizedPanelCenter({ panel, boardsInPanel })
+  return {
+    minX: center.x - panel.width / 2,
+    maxX: center.x + panel.width / 2,
+    minY: center.y - panel.height / 2,
+    maxY: center.y + panel.height / 2,
+    width: panel.width,
+    height: panel.height,
+    centerX: center.x,
+    centerY: center.y,
+  }
+}
 
 const mergeBounds = (
   a: ReturnType<typeof calculateOutlineBounds>,
@@ -36,19 +50,19 @@ export const getSoldermaskRenderBounds = (
   circuitJson: AnyCircuitElement[],
   boardData: PcbBoard,
 ) => {
-  const panels = circuitJson.filter(
-    (e): e is PcbPanel => e.type === "pcb_panel",
-  )
-  const boards = circuitJson.filter(
-    (e): e is PcbBoard => e.type === "pcb_board",
-  )
+  const panels = su(circuitJson).pcb_panel.list()
+  const boards = su(circuitJson).pcb_board.list()
 
   const activePanel =
     panels.find((panel) => panel.pcb_panel_id === boardData.pcb_board_id) ??
     panels[0]
 
   if (activePanel && activePanel.width > 0 && activePanel.height > 0) {
-    return boundsFromPanel(activePanel)
+    const boardsInPanel = getBoardsInPanel({
+      boards,
+      panelId: activePanel.pcb_panel_id,
+    })
+    return boundsFromPanel({ panel: activePanel, boardsInPanel })
   }
 
   const boardsForBounds = boards.length > 1 ? boards : [boardData]
