@@ -16,6 +16,8 @@ test("shares scoped camera sessions with the public API", () => {
     const cameraSessionScope = "off-origin-board"
     const publicCamera = new THREE.PerspectiveCamera()
     publicCamera.position.set(451, 233, 78)
+    publicCamera.zoom = 8.99
+    publicCamera.updateProjectionMatrix()
     const publicControls = {
       target: new THREE.Vector3(417, 293, 0),
       update: () => {},
@@ -38,6 +40,10 @@ test("shares scoped camera sessions with the public API", () => {
       }),
     ).toBeTrue()
     expect(viewerCamera.position.toArray()).toEqual([451, 233, 78])
+    expect(viewerCamera.zoom).toBe(8.99)
+    expect(
+      viewerCamera.projectionMatrix.equals(publicCamera.projectionMatrix),
+    ).toBeTrue()
 
     viewerCamera.position.set(18, -32, 41)
     viewerControls.target.set(0, 0, 0)
@@ -62,12 +68,27 @@ test("shares scoped camera sessions with the public API", () => {
       update: () => {},
     }
     saveCameraToSession(legacyCamera, legacyControls)
+    // Simulate the persisted format from before perspective zoom was saved.
+    const storageKey = "cadViewerCameraStateSession"
+    const legacySession: { perspectiveZoom?: number } = JSON.parse(
+      sessionStorage.getItem(storageKey)!,
+    )
+    delete legacySession.perspectiveZoom
+    sessionStorage.setItem(storageKey, JSON.stringify(legacySession))
 
     const restoredLegacyCamera = new THREE.PerspectiveCamera()
+    restoredLegacyCamera.zoom = 2
+    restoredLegacyCamera.updateProjectionMatrix()
     expect(
       loadCameraFromSession(restoredLegacyCamera, legacyControls),
     ).toBeTrue()
     expect(restoredLegacyCamera.position.toArray()).toEqual([5, -5, 5])
+    expect(restoredLegacyCamera.zoom).toBe(1)
+    expect(
+      restoredLegacyCamera.projectionMatrix.equals(
+        legacyCamera.projectionMatrix,
+      ),
+    ).toBeTrue()
   } finally {
     globalThis.sessionStorage = previousSessionStorage
     dom.window.close()

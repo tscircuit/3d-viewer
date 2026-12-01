@@ -55,6 +55,10 @@ test("section planes drag without orbiting in angled and perpendicular views", a
         ...((endOn ? [40, 0, 0] : [30, -40, 30]) as [number, number, number]),
       )
       camera.lookAt(0, 0, 0)
+      if (endOn) {
+        camera.zoom = 2
+        camera.updateProjectionMatrix()
+      }
       camera.updateMatrixWorld()
       const scene = new THREE.Scene(),
         rootObject = new THREE.Group()
@@ -137,6 +141,15 @@ test("section planes drag without orbiting in angled and perpendicular views", a
         expect(controls.autoRotate).toBe(false)
         await act(async () => pointer("pointermove", 440, 260))
         expect(state!.spec!.offset).not.toBe(0)
+        if (endOn) {
+          const heightAtPlane =
+            2 *
+            camera.position.length() *
+            Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+          expect(state!.spec!.offset).toBeCloseTo(
+            (40 * heightAtPlane) / (camera.zoom * canvas.clientHeight),
+          )
+        }
         expect(camera.matrixWorld.equals(originalCamera)).toBe(true)
         await act(async () => pointer("pointerup", 440, 260))
         expect(controls.enabled).toBe(true)

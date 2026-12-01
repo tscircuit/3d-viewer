@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { createCanvas } from "@napi-rs/canvas"
 import * as THREE from "three"
+import { changeCameraProjection } from "../src/react-three/create-camera"
 import {
   createReferenceObject,
   disposeReferenceObject,
@@ -179,5 +180,40 @@ describe("comparison camera fit", () => {
 
     expect(camera.zoom).toBeGreaterThan(0)
     expect(camera.zoom).toBeLessThan(1)
+  })
+
+  test("fits the full comparison after switching to a zoomed perspective camera", () => {
+    const aspect = 16 / 9
+    const orthographic = new THREE.OrthographicCamera(
+      -10 * aspect,
+      10 * aspect,
+      10,
+      -10,
+    )
+    orthographic.position.set(20, -40, 50)
+    orthographic.zoom = 1.75
+    const controls = { target: new THREE.Vector3(), update: () => {} }
+    const camera = changeCameraProjection(
+      orthographic,
+      "perspective",
+      aspect,
+      controls.target,
+    )
+    const zoom = camera.zoom
+    expect(zoom).toBeGreaterThan(1)
+
+    fitCameraToBounds(camera, controls, bounds)
+
+    expect(camera.zoom).toBe(zoom)
+    for (const x of [bounds.minX, bounds.maxX]) {
+      for (const y of [bounds.minY, bounds.maxY]) {
+        for (const z of [bounds.minZ, bounds.maxZ]) {
+          const corner = new THREE.Vector3(x, y, z).project(camera)
+          expect(Math.abs(corner.x)).toBeLessThan(1)
+          expect(Math.abs(corner.y)).toBeLessThan(1)
+          expect(Math.abs(corner.z)).toBeLessThan(1)
+        }
+      }
+    }
   })
 })
