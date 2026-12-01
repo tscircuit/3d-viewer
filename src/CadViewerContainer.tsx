@@ -2,7 +2,14 @@ import { AssemblyExplosionScene } from "./assembly-explosion/AssemblyExplosionSc
 import { useSection } from "./sections/SectionContext"
 import { SectionScene } from "./sections/SectionScene"
 import type * as React from "react"
-import { forwardRef, useEffect, useMemo, useRef, useState } from "react"
+import {
+  forwardRef,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import * as THREE from "three"
 import { zIndexMap } from "../lib/utils/z-index-map"
 import packageJson from "../package.json"
@@ -27,11 +34,17 @@ import {
   FitCameraToComparison,
   ReferenceObject,
 } from "./three-components/reference-object"
+import {
+  CadViewportLifecycle,
+  CadViewportOptionsContext,
+} from "./viewport/CadViewport"
 
 export type {
   CameraController,
   CameraPreset,
 } from "./hooks/cameraAnimation"
+
+const GRID_ROTATION: [number, number, number] = [Math.PI / 2, 0, 0]
 
 export const RotationTracker = () => {
   const { camera } = useThree()
@@ -80,6 +93,9 @@ export const CadViewerContainer = forwardRef<
     ref,
   ) => {
     const section = useSection()
+    const { interactionMode, renderMode, onViewportReady, showGrid } =
+      useContext(CadViewportOptionsContext)
+    const externalInput = interactionMode === "external"
     const userInteractedRef = useRef(false)
     const cameraConfiguredRef = useRef(false)
     const [isInteractionEnabled, setIsInteractionEnabled] = useState(
@@ -152,23 +168,29 @@ export const CadViewerContainer = forwardRef<
           userInteractedRef.current = true
         }}
       >
-        <OrientationCubeCanvas />
+        {!externalInput && <OrientationCubeCanvas />}
         <Canvas
           key={cameraSessionScope}
           ref={ref}
           scene={{ up: new THREE.Vector3(0, 0, 1) }}
           camera={{ up: [0, 0, 1], position: initialCameraPosition }}
+          renderMode={renderMode}
+          hoverEnabled={!externalInput}
           onCreated={({ camera }) => {
             mainCameraRef.current = camera
             handleCameraCreated(camera)
           }}
         >
-          <SectionScene />
-          <SchematicNavigationScene />
-          <AssemblyExplosionScene />
+          {!externalInput && (
+            <>
+              <SectionScene />
+              <SchematicNavigationScene />
+              <AssemblyExplosionScene />
+              <RotationTracker />
+            </>
+          )}
           <CameraAnimatorWithContext />
-          <RotationTracker />
-          {isInteractionEnabled && (
+          {!externalInput && isInteractionEnabled && (
             <OrbitControls
               autoRotate={!autoRotateDisabled && !section?.spec}
               autoRotateSpeed={1}
@@ -201,9 +223,9 @@ export const CadViewerContainer = forwardRef<
           {comparisonBounds && (
             <FitCameraToComparison bounds={comparisonBounds} />
           )}
-          {gridEnabled && (
+          {(externalInput ? (showGrid ?? gridEnabled) : gridEnabled) && (
             <Grid
-              rotation={[Math.PI / 2, 0, 0]}
+              rotation={GRID_ROTATION}
               infiniteGrid
               cellSize={3}
               sectionSize={gridSectionSize}
@@ -218,21 +240,26 @@ export const CadViewerContainer = forwardRef<
               cameraConfiguredRef={cameraConfiguredRef}
             />
           )}
+          {onViewportReady && (
+            <CadViewportLifecycle onViewportReady={onViewportReady} />
+          )}
         </Canvas>
-        <div
-          style={{
-            position: "absolute",
-            right: 24,
-            bottom: 24,
-            fontFamily: "sans-serif",
-            color: "white",
-            WebkitTextStroke: "0.5px rgba(0, 0, 0, 0.5)",
-            fontSize: 11,
-          }}
-        >
-          @{packageJson.version}
-        </div>
-        {clickToInteractEnabled && !isInteractionEnabled && (
+        {!externalInput && (
+          <div
+            style={{
+              position: "absolute",
+              right: 24,
+              bottom: 24,
+              fontFamily: "sans-serif",
+              color: "white",
+              WebkitTextStroke: "0.5px rgba(0, 0, 0, 0.5)",
+              fontSize: 11,
+            }}
+          >
+            @{packageJson.version}
+          </div>
+        )}
+        {!externalInput && clickToInteractEnabled && !isInteractionEnabled && (
           <button
             type="button"
             onClick={() => setIsInteractionEnabled(true)}

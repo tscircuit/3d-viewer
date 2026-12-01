@@ -6,6 +6,7 @@ export interface ThreeContextState {
   camera: THREE.Camera
   renderer: THREE.WebGLRenderer
   rootObject: THREE.Object3D
+  requestRender?: () => void
   addFrameListener: (listener: (time: number, delta: number) => void) => void
   removeFrameListener: (listener: (time: number, delta: number) => void) => void
 }

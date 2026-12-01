@@ -31,7 +31,13 @@ export const useHover = () => {
   return context
 }
 
-export const HoverProvider = ({ children }: { children: React.ReactNode }) => {
+export const HoverProvider = ({
+  children,
+  enabled = true,
+}: {
+  children: React.ReactNode
+  enabled?: boolean
+}) => {
   const { camera, renderer } = useThree()
   const [hoverables, setHoverables] = useState<HoverableObject[]>([])
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
@@ -136,12 +142,17 @@ export const HoverProvider = ({ children }: { children: React.ReactNode }) => {
   )
 
   useEffect(() => {
+    if (!enabled) {
+      hoveredObjectRef.current?.onUnhover()
+      hoveredObjectRef.current = null
+      return
+    }
     const domElement = renderer.domElement
     domElement.addEventListener("mousemove", onMouseMove)
     return () => {
       domElement.removeEventListener("mousemove", onMouseMove)
     }
-  }, [renderer, onMouseMove])
+  }, [enabled, renderer, onMouseMove])
 
   const contextValue = useMemo(
     () => ({

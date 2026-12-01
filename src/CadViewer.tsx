@@ -73,6 +73,10 @@ import {
   type ReferenceObjectType,
   toggleReferenceObject,
 } from "./reference-objects/reference-object"
+import {
+  CadViewportOptionsContext,
+  type CadViewportOptions,
+} from "./viewport/CadViewport"
 
 // Keep the geometry renderer out of the GLB viewer's initial module graph.
 const CadViewerManifold = lazy(() => import("./CadViewerManifold"))
@@ -80,27 +84,31 @@ const CadViewerManifold = lazy(() => import("./CadViewerManifold"))
 export type CadViewerProps = Omit<
   React.ComponentProps<typeof CadViewerJscad>,
   "circuitJson" | "objectVisibility"
-> & {
-  // Preserve support for raw JSON imports whose `type` fields widen to string.
-  circuitJson?: any[]
-  /** Settled circuit retaining authored assembly.explosion stages. */
-  circuit?: RootCircuit
-  /** Optional rotations for authored explosion moves; pivots are in circuit-world mm. */
-  assemblyExplosionRotations?: readonly AssemblyExplosionRotation[]
-  /**
-   * Pre-rendered circuit-json-to-gltf GLB URL. Bypasses geometry/model generation.
-   * Changing the GLB preserves the camera. Change the viewer key to frame a different board.
-   */
-  glbUrl?: string
-  /** In-memory alternative to glbUrl. Supply only one GLB source. */
-  glbData?: ArrayBuffer
-  foldPcbs?: boolean
-  /** Enable right-click navigation using the same identity as the PCB viewer. */
-  onViewSchematicComponent?: (event: ViewSchematicComponentEvent) => void
-}
+> &
+  CadViewportOptions & {
+    // Preserve support for raw JSON imports whose `type` fields widen to string.
+    circuitJson?: any[]
+    /** Settled circuit retaining authored assembly.explosion stages. */
+    circuit?: RootCircuit
+    /** Optional rotations for authored explosion moves; pivots are in circuit-world mm. */
+    assemblyExplosionRotations?: readonly AssemblyExplosionRotation[]
+    /**
+     * Pre-rendered circuit-json-to-gltf GLB URL. Bypasses geometry/model generation.
+     * Changing the GLB preserves the camera. Change the viewer key to frame a different board.
+     */
+    glbUrl?: string
+    /** In-memory alternative to glbUrl. Supply only one GLB source. */
+    glbData?: ArrayBuffer
+    foldPcbs?: boolean
+    /** Select an engine for rigid Circuit JSON boards. Flex boards use Manifold. */
+    geometryEngine?: "jscad" | "manifold"
+    /** Enable right-click navigation using the same identity as the PCB viewer. */
+    onViewSchematicComponent?: (event: ViewSchematicComponentEvent) => void
+  }
 
 const CadViewerInner = (props: CadViewerProps) => {
   const section = useSection()
+  const externalInput = props.interactionMode === "external"
   const glbSource = props.glbUrl ?? props.glbData
   const explosion = useAssemblyExplosion(
     props.circuitJson || glbSource !== undefined ? undefined : props.children,
@@ -143,10 +151,11 @@ const CadViewerInner = (props: CadViewerProps) => {
     children: undefined,
     objectVisibility,
   }
-  const [engine, setEngine] = useState<"jscad" | "manifold">(() => {
+  const [savedEngine, setSavedEngine] = useState<"jscad" | "manifold">(() => {
     const stored = window.localStorage.getItem("cadViewerEngine")
     return stored === "jscad" || stored === "manifold" ? stored : "manifold"
   })
+  const engine = props.geometryEngine ?? savedEngine
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [isKeyboardShortcutsDialogOpen, setIsKeyboardShortcutsDialogOpen] =
     useState(false)
@@ -203,7 +212,11 @@ const CadViewerInner = (props: CadViewerProps) => {
     menuRef,
     contextMenuEventHandlers,
     setMenuVisible,
-  } = useContextMenu({ containerRef, onOpen: handleMenuOpen })
+  } = useContextMenu({
+    containerRef,
+    onOpen: handleMenuOpen,
+    enabled: !externalInput,
+  })
 
   const autoRotateUserToggledRef = useRef(autoRotateUserToggled)
   autoRotateUserToggledRef.current = autoRotateUserToggled
@@ -273,6 +286,7 @@ const CadViewerInner = (props: CadViewerProps) => {
       shortcut: "shift+?",
       description: "Open keyboard shortcuts",
     },
+    !externalInput,
   )
 
   useRegisteredHotkey(
@@ -289,6 +303,7 @@ const CadViewerInner = (props: CadViewerProps) => {
       shortcut: "shift+s",
       description: "Toggle surface mount components",
     },
+    !externalInput,
   )
 
   useRegisteredHotkey(
@@ -307,6 +322,7 @@ const CadViewerInner = (props: CadViewerProps) => {
       shortcut: "shift+t",
       description: "Toggle through-hole components",
     },
+    !externalInput,
   )
 
   useRegisteredHotkey(
@@ -325,36 +341,43 @@ const CadViewerInner = (props: CadViewerProps) => {
       shortcut: "shift+v",
       description: "Toggle translucent components",
     },
+    !externalInput,
   )
 
+  const viewerKey = props.circuitJson ? circuitJsonKey : undefined
   // Register the viewer element for hotkey bounds checking
   useEffect(() => {
-    if (containerRef.current) {
-      registerHotkeyViewer(containerRef.current)
+    if (!externalInput && containerRef.current) {
+      return registerHotkeyViewer(containerRef.current)
     }
-  }, [])
+  }, [externalInput, viewerKey])
 
   useEffect(() => {
-    window.localStorage.setItem("cadViewerEngine", engine)
-  }, [engine])
+    if (!externalInput && props.geometryEngine === undefined) {
+      window.localStorage.setItem("cadViewerEngine", savedEngine)
+    }
+  }, [externalInput, props.geometryEngine, savedEngine])
 
   useEffect(() => {
-    window.localStorage.setItem("cadViewerAutoRotate", String(autoRotate))
-  }, [autoRotate])
+    if (!externalInput)
+      window.localStorage.setItem("cadViewerAutoRotate", String(autoRotate))
+  }, [externalInput, autoRotate])
 
   useEffect(() => {
-    window.localStorage.setItem(
-      "cadViewerAutoRotateUserToggled",
-      String(autoRotateUserToggled),
-    )
-  }, [autoRotateUserToggled])
+    if (!externalInput) {
+      window.localStorage.setItem(
+        "cadViewerAutoRotateUserToggled",
+        String(autoRotateUserToggled),
+      )
+    }
+  }, [externalInput, autoRotateUserToggled])
 
   // Sync camera type to localStorage
   useEffect(() => {
-    window.localStorage.setItem("cadViewerCameraType", cameraType)
-  }, [cameraType])
+    if (!externalInput)
+      window.localStorage.setItem("cadViewerCameraType", cameraType)
+  }, [externalInput, cameraType])
 
-  const viewerKey = props.circuitJson ? circuitJsonKey : undefined
   return (
     <AssemblyExplosionContext.Provider value={explosion}>
       <div
@@ -372,7 +395,7 @@ const CadViewerInner = (props: CadViewerProps) => {
         }}
         {...contextMenuEventHandlers}
       >
-        {explosionPanelOpen && (
+        {!externalInput && explosionPanelOpen && (
           <AssemblyExplosionControl
             stages={explosion.stages}
             amount={explosion.amount}
@@ -428,8 +451,8 @@ const CadViewerInner = (props: CadViewerProps) => {
             )}
           </Suspense>
         )}
-        <SectionPanel />
-        {menuVisible && (
+        {!externalInput && <SectionPanel />}
+        {!externalInput && menuVisible && (
           <ContextMenu
             hasAssembly={hasAssembly}
             objectName={selectedObject?.name}
@@ -514,10 +537,14 @@ const CadViewerInner = (props: CadViewerProps) => {
             cameraPreset={cameraPreset}
             autoRotate={autoRotate}
             referenceObject={referenceObject}
-            onEngineSwitch={(newEngine) => {
-              setEngine(newEngine)
-              closeMenu()
-            }}
+            onEngineSwitch={
+              props.geometryEngine === undefined
+                ? (newEngine) => {
+                    setSavedEngine(newEngine)
+                    closeMenu()
+                  }
+                : undefined
+            }
             onCameraPresetSelect={handleCameraPresetSelect}
             onAutoRotateToggle={() => {
               toggleAutoRotate()
@@ -546,10 +573,12 @@ const CadViewerInner = (props: CadViewerProps) => {
             }}
           />
         )}
-        <KeyboardShortcutsDialog
-          open={isKeyboardShortcutsDialogOpen}
-          onClose={() => setIsKeyboardShortcutsDialogOpen(false)}
-        />
+        {!externalInput && (
+          <KeyboardShortcutsDialog
+            open={isKeyboardShortcutsDialogOpen}
+            onClose={() => setIsKeyboardShortcutsDialogOpen(false)}
+          />
+        )}
       </div>
     </AssemblyExplosionContext.Provider>
   )
@@ -558,18 +587,25 @@ const CadViewerInner = (props: CadViewerProps) => {
 export const CadViewer = (props: CadViewerProps) => {
   configureRuntimeFont()
   const sceneRef = useRef<ThreeContextState | null>(null)
+  const { interactionMode, renderMode, showGrid, onViewportReady } = props
+  const viewportOptions = useMemo(
+    () => ({ interactionMode, renderMode, showGrid, onViewportReady }),
+    [interactionMode, renderMode, showGrid, onViewportReady],
+  )
   return (
     <SchematicNavigationContext.Provider value={sceneRef}>
       <CameraControllerProvider
         defaultTarget={DEFAULT_TARGET}
         initialCameraPosition={INITIAL_CAMERA_POSITION}
-        initialCameraType={readStoredCameraType()}
+        initialCameraType={props.cameraType ?? readStoredCameraType()}
       >
         <LayerVisibilityProvider>
           <AppearanceProvider>
             <ToastProvider>
               <SectionProvider>
-                <CadViewerInner {...props} />
+                <CadViewportOptionsContext.Provider value={viewportOptions}>
+                  <CadViewerInner {...props} />
+                </CadViewportOptionsContext.Provider>
               </SectionProvider>
             </ToastProvider>
           </AppearanceProvider>

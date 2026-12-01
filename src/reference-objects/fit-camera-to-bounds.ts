@@ -35,7 +35,7 @@ export const fitCameraToBounds = (
   let distance = Math.max(camera.position.distanceTo(previousTarget), 5)
 
   if (camera instanceof THREE.PerspectiveCamera) {
-    const verticalFov = THREE.MathUtils.degToRad(camera.fov)
+    const verticalFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV())
     const horizontalFov =
       2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect)
     const limitingFov = Math.min(verticalFov, horizontalFov)

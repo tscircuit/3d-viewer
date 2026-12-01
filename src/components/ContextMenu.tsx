@@ -28,7 +28,7 @@ interface ContextMenuProps {
   preRendered?: boolean
   autoRotate: boolean
   referenceObject?: ReferenceObjectType | null
-  onEngineSwitch: (engine: "jscad" | "manifold") => void
+  onEngineSwitch?: (engine: "jscad" | "manifold") => void
   onCameraPresetSelect: (preset: CameraPreset) => void
   onAutoRotateToggle: () => void
   onReferenceObjectSelect?: (
@@ -587,7 +587,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
 
             {(onSectionView ||
               onExplosionView ||
-              (!flexScene && !preRendered)) && (
+              (onEngineSwitch && !flexScene && !preRendered)) && (
               <>
                 <DropdownMenu.Sub onOpenChange={setAdvancedSubOpen}>
                   <DropdownMenu.SubTrigger
@@ -612,7 +612,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
                       collisionPadding={10}
                       avoidCollisions={true}
                     >
-                      {!flexScene && !preRendered && (
+                      {onEngineSwitch && !flexScene && !preRendered && (
                         <DropdownMenu.Item
                           style={{
                             ...itemStyles,

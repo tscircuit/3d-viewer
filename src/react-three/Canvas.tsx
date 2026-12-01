@@ -8,11 +8,13 @@ import React, {
   useMemo,
 } from "react"
 import * as THREE from "three"
-import { ThreeContext, ThreeContextState } from "./ThreeContext"
+import { ThreeContext, type ThreeContextState } from "./ThreeContext"
 import { HoverProvider } from "./HoverContext"
 import { removeExistingCanvases } from "./remove-existing-canvases"
 import { configureRenderer } from "./configure-renderer"
 import { useCameraController } from "../contexts/CameraControllerContext"
+import { changeCameraProjection, createCamera } from "./create-camera"
+import { observeSceneGraph } from "./observe-scene-graph"
 
 declare global {
   interface Window {
@@ -20,51 +22,70 @@ declare global {
   }
 }
 
+type RenderMode = "continuous" | "demand"
+type CanvasState = Omit<ThreeContextState, "camera"> & {
+  camera: ReturnType<typeof createCamera>
+}
+
 interface CanvasProps {
   children: React.ReactNode
   scene?: Record<string, any>
   camera?: Record<string, any>
   style?: React.CSSProperties
+  renderMode?: RenderMode
+  hoverEnabled?: boolean
   onCreated?: (state: {
     camera: THREE.Camera
     renderer: THREE.WebGLRenderer
   }) => void
 }
 
+function getAspect(mount: HTMLElement) {
+  return (mount.clientWidth || 1) / (mount.clientHeight || 1)
+}
+
 export const Canvas = forwardRef<THREE.Object3D, CanvasProps>(
   (
-    { children, scene: sceneProps, camera: cameraProps, style, onCreated },
+    {
+      children,
+      scene: sceneProps,
+      camera: cameraProps,
+      style,
+      onCreated,
+      renderMode = "continuous",
+      hoverEnabled = true,
+    },
     ref,
   ) => {
-    const { cameraType } = useCameraController()
+    const { cameraType, controlsRef, defaultTarget } = useCameraController()
     const mountRef = useRef<HTMLDivElement>(null)
-    const [contextState, setContextState] = useState<ThreeContextState | null>(
-      null,
-    )
+    const activeContext = useRef<CanvasState | null>(null)
+    const [contextState, setContextState] = useState<CanvasState | null>(null)
     const frameListeners = useRef<Array<(time: number, delta: number) => void>>(
       [],
     )
-    const onCreatedRef = useRef<typeof onCreated>(undefined)
+    const onCreatedRef = useRef(onCreated)
     onCreatedRef.current = onCreated
-
-    // Store camera state to preserve position when switching camera types
-    const savedCameraStateRef = useRef<{
-      position: THREE.Vector3
-      quaternion: THREE.Quaternion
-      up: THREE.Vector3
-    } | null>(null)
+    const cameraTypeRef = useRef(cameraType)
+    cameraTypeRef.current = cameraType
+    const cameraPropsRef = useRef(cameraProps)
+    cameraPropsRef.current = cameraProps
+    const renderModeRef = useRef(renderMode)
+    renderModeRef.current = renderMode
+    const scheduleFrame = useRef<(() => void) | null>(null)
+    const requestRender = useCallback(() => scheduleFrame.current?.(), [])
 
     const addFrameListener = useCallback(
       (listener: (time: number, delta: number) => void) => {
         frameListeners.current.push(listener)
+        requestRender()
       },
-      [],
+      [requestRender],
     )
-
     const removeFrameListener = useCallback(
       (listener: (time: number, delta: number) => void) => {
         frameListeners.current = frameListeners.current.filter(
-          (l) => l !== listener,
+          (existing) => existing !== listener,
         )
       },
       [],
@@ -74,138 +95,163 @@ export const Canvas = forwardRef<THREE.Object3D, CanvasProps>(
     if (sceneProps?.up) {
       scene.up.set(sceneProps.up.x, sceneProps.up.y, sceneProps.up.z)
     }
-
-    const rootObject = useRef(new THREE.Object3D())
-    useImperativeHandle(ref, () => rootObject.current)
+    const rootObject = useMemo(() => new THREE.Object3D(), [])
+    useImperativeHandle(ref, () => rootObject, [rootObject])
 
     useEffect(() => {
-      if (!mountRef.current) return
+      const mount = mountRef.current
+      if (!mount) return
 
-      removeExistingCanvases(mountRef.current)
-
+      removeExistingCanvases(mount)
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
       configureRenderer(renderer)
-      renderer.setSize(
-        mountRef.current.clientWidth,
-        mountRef.current.clientHeight,
-      )
+      let width = mount.clientWidth
+      let height = mount.clientHeight
+      renderer.setSize(width, height)
       renderer.setPixelRatio(window.devicePixelRatio)
-      mountRef.current.appendChild(renderer.domElement)
+      mount.appendChild(renderer.domElement)
 
-      const aspect =
-        mountRef.current.clientWidth / mountRef.current.clientHeight
-      const camera =
-        cameraType === "perspective"
-          ? new THREE.PerspectiveCamera(75, aspect, 0.1, 1000)
-          : new THREE.OrthographicCamera(
-              -10 * aspect,
-              10 * aspect,
-              10,
-              -10,
-              -1000,
-              1000,
-            )
-
-      // Restore saved camera state if switching camera types, otherwise use props
-      if (savedCameraStateRef.current) {
-        camera.position.copy(savedCameraStateRef.current.position)
-        camera.quaternion.copy(savedCameraStateRef.current.quaternion)
-        camera.up.copy(savedCameraStateRef.current.up)
-      } else {
-        if (cameraProps?.up) {
-          camera.up.set(cameraProps.up[0], cameraProps.up[1], cameraProps.up[2])
-        }
-        if (cameraProps?.position) {
-          camera.position.set(
-            cameraProps.position[0],
-            cameraProps.position[1],
-            cameraProps.position[2],
-          )
-        }
-        camera.lookAt(0, 0, 0)
+      const camera = createCamera(cameraTypeRef.current, getAspect(mount))
+      const initialCameraProps = cameraPropsRef.current
+      if (initialCameraProps?.up) camera.up.fromArray(initialCameraProps.up)
+      if (initialCameraProps?.position) {
+        camera.position.fromArray(initialCameraProps.position)
       }
+      camera.lookAt(0, 0, 0)
 
-      scene.add(rootObject.current)
-      window.__TSCIRCUIT_THREE_OBJECT = rootObject.current
-
-      setContextState({
+      scene.add(rootObject)
+      window.__TSCIRCUIT_THREE_OBJECT = rootObject
+      const state = {
         scene,
         camera,
         renderer,
-        rootObject: rootObject.current,
+        rootObject,
         addFrameListener,
         removeFrameListener,
-      })
-      onCreatedRef.current?.({ camera, renderer })
-      let animationFrameId: number
+        requestRender,
+      }
+      activeContext.current = state
+      let frame: number | null = null
       const clock = new THREE.Clock()
-
       let isVisible = true
+
+      function animate() {
+        frame = null
+        const current = activeContext.current
+        if (!isVisible || !current) return
+        const delta = clock.getDelta()
+        frameListeners.current.forEach((listener) =>
+          listener(clock.elapsedTime, delta),
+        )
+        renderer.render(scene, current.camera)
+        if (renderModeRef.current === "continuous") requestRender()
+      }
+
+      scheduleFrame.current = () => {
+        if (isVisible && frame === null) frame = requestAnimationFrame(animate)
+      }
+
+      const handleResize = () => {
+        const currentCamera = activeContext.current?.camera
+        if (!currentCamera || !mount.clientWidth || !mount.clientHeight) return
+        if (width !== mount.clientWidth || height !== mount.clientHeight) {
+          width = mount.clientWidth
+          height = mount.clientHeight
+          const aspect = width / height
+          if (currentCamera instanceof THREE.PerspectiveCamera) {
+            currentCamera.aspect = aspect
+          } else {
+            currentCamera.right = currentCamera.top * aspect
+            currentCamera.left = -currentCamera.right
+          }
+          currentCamera.updateProjectionMatrix()
+          renderer.setSize(width, height)
+        }
+        requestRender()
+      }
+
       const visibilityObserver = new IntersectionObserver(([entry]) => {
         isVisible = entry?.isIntersecting ?? false
         if (isVisible) handleResize()
       })
-      visibilityObserver.observe(mountRef.current)
-
-      const animate = () => {
-        animationFrameId = requestAnimationFrame(animate)
-        if (!isVisible) return
-        const time = clock.getElapsedTime()
-        const delta = clock.getDelta()
-        frameListeners.current.forEach((listener) => listener(time, delta))
-        renderer.render(scene, camera)
-      }
-      animate()
-
-      const handleResize = () => {
-        if (mountRef.current?.clientWidth && mountRef.current.clientHeight) {
-          const newAspect =
-            mountRef.current.clientWidth / mountRef.current.clientHeight
-          if (camera instanceof THREE.PerspectiveCamera) {
-            camera.aspect = newAspect
-          } else if (camera instanceof THREE.OrthographicCamera) {
-            camera.left = -10 * newAspect
-            camera.right = 10 * newAspect
-            camera.top = 10
-            camera.bottom = -10
-          }
-          camera.updateProjectionMatrix()
-          renderer.setSize(
-            mountRef.current.clientWidth,
-            mountRef.current.clientHeight,
-          )
-        }
-      }
+      visibilityObserver.observe(mount)
+      const resizeObserver =
+        typeof ResizeObserver === "undefined"
+          ? undefined
+          : new ResizeObserver(handleResize)
+      resizeObserver?.observe(mount)
       window.addEventListener("resize", handleResize)
+      renderer.domElement.addEventListener(
+        "webglcontextrestored",
+        requestRender,
+      )
+      setContextState(state)
+      onCreatedRef.current?.({ camera, renderer })
+      requestRender()
 
       return () => {
-        // Save camera state before cleanup so it can be restored when switching camera types
-        savedCameraStateRef.current = {
-          position: camera.position.clone(),
-          quaternion: camera.quaternion.clone(),
-          up: camera.up.clone(),
-        }
-
+        scheduleFrame.current = null
+        activeContext.current = null
         window.removeEventListener("resize", handleResize)
-        cancelAnimationFrame(animationFrameId)
+        renderer.domElement.removeEventListener(
+          "webglcontextrestored",
+          requestRender,
+        )
+        if (frame !== null) cancelAnimationFrame(frame)
         visibilityObserver.disconnect()
-        if (mountRef.current && renderer.domElement) {
-          mountRef.current.removeChild(renderer.domElement)
-        }
+        resizeObserver?.disconnect()
+        renderer.domElement.remove()
         renderer.dispose()
         renderer.forceContextLoss()
-        scene.remove(rootObject.current)
-        if (window.__TSCIRCUIT_THREE_OBJECT === rootObject.current) {
+        scene.remove(rootObject)
+        if (window.__TSCIRCUIT_THREE_OBJECT === rootObject) {
           window.__TSCIRCUIT_THREE_OBJECT = undefined
         }
       }
-    }, [scene, addFrameListener, removeFrameListener, cameraType])
+    }, [
+      scene,
+      rootObject,
+      addFrameListener,
+      removeFrameListener,
+      requestRender,
+    ])
+
+    useEffect(() => {
+      const current = activeContext.current
+      const mount = mountRef.current
+      if (!current || !mount) return
+      const projection =
+        current.camera instanceof THREE.PerspectiveCamera
+          ? "perspective"
+          : "orthographic"
+      if (projection === cameraType) return
+      const camera = changeCameraProjection(
+        current.camera,
+        cameraType,
+        getAspect(mount),
+        controlsRef.current?.target ?? defaultTarget,
+      )
+      const next = { ...current, camera }
+      activeContext.current = next
+      setContextState(next)
+      onCreatedRef.current?.({ camera, renderer: current.renderer })
+      requestRender()
+    }, [cameraType, controlsRef, defaultTarget, requestRender])
+
+    useEffect(() => {
+      if (renderMode === "demand")
+        return observeSceneGraph(scene, requestRender)
+    }, [renderMode, scene, requestRender])
+
+    useEffect(() => {
+      requestRender()
+    })
 
     return (
       <div ref={mountRef} style={{ width: "100%", height: "100%", ...style }}>
         {contextState && (
           <ThreeContext.Provider value={contextState}>
-            <HoverProvider>{children}</HoverProvider>
+            <HoverProvider enabled={hoverEnabled}>{children}</HoverProvider>
           </ThreeContext.Provider>
         )}
       </div>

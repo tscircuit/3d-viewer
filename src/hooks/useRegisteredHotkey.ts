@@ -176,6 +176,7 @@ export const useRegisteredHotkey = (
   id: string,
   handler: () => void,
   metadata: HotkeyMetadata,
+  enabled = true,
 ) => {
   const handlerRef = useRef(handler)
   handlerRef.current = handler
@@ -189,6 +190,7 @@ export const useRegisteredHotkey = (
   )
 
   useEffect(() => {
+    if (!enabled) return
     const registration: HotkeyRegistration = {
       id,
       ...normalizedMetadata,
@@ -200,7 +202,7 @@ export const useRegisteredHotkey = (
     return () => {
       unregisterHotkey(id)
     }
-  }, [id, normalizedMetadata])
+  }, [id, normalizedMetadata, enabled])
 }
 
 export const useHotkeyRegistry = () => {
@@ -220,6 +222,9 @@ export const useHotkeyRegistry = () => {
 export const registerHotkeyViewer = (element: HTMLElement) => {
   viewerElement = element
   attachMouseTracking()
+  return () => {
+    if (viewerElement === element) viewerElement = null
+  }
 }
 
 export type RegisteredHotkey = Omit<HotkeyRegistration, "invoke">

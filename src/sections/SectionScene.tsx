@@ -220,7 +220,9 @@ export function SectionScene() {
             : camera instanceof THREE.PerspectiveCamera
               ? (2 *
                   camera.position.distanceTo(origin) *
-                  Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
+                  Math.tan(
+                    THREE.MathUtils.degToRad(camera.getEffectiveFOV() / 2),
+                  )) /
                 canvas.clientHeight
               : 0.1
       }

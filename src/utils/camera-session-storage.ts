@@ -15,6 +15,8 @@ type StoredCameraSession = {
   quaternion: number[]
   up: number[]
   fov: number
+  perspectiveZoom?: number
+  perspectiveFar?: number
   orthographicZoom?: number
   target: number[]
 }
@@ -36,11 +38,15 @@ export function saveCameraSession({
   cameraSessionScope?: string
 }): void {
   try {
+    const perspectiveCamera =
+      camera instanceof THREE.PerspectiveCamera ? camera : undefined
     const storedCameraSession: StoredCameraSession = {
       position: camera.position.toArray(),
       quaternion: camera.quaternion.toArray(),
       up: camera.up.toArray(),
-      fov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 50,
+      fov: perspectiveCamera?.fov ?? 50,
+      perspectiveZoom: perspectiveCamera?.zoom,
+      perspectiveFar: perspectiveCamera?.far,
       orthographicZoom:
         camera instanceof THREE.OrthographicCamera ? camera.zoom : undefined,
       target: controls.target.toArray(),
@@ -78,6 +84,8 @@ export function loadCameraSession({
 
     if (camera instanceof THREE.PerspectiveCamera) {
       camera.fov = storedCameraSession.fov
+      camera.zoom = storedCameraSession.perspectiveZoom ?? 1
+      camera.far = storedCameraSession.perspectiveFar ?? camera.far
       camera.updateProjectionMatrix()
     } else if (
       camera instanceof THREE.OrthographicCamera &&
