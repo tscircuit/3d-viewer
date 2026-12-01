@@ -29,7 +29,7 @@ export const OrbitControls: React.FC<OrbitControlsProps> = ({
   target,
   onControlsChange,
 }) => {
-  const { camera, renderer } = useThree()
+  const { camera, renderer, requestRender } = useThree()
 
   const controls = useMemo(() => {
     if (!camera || !renderer) return null
@@ -62,6 +62,7 @@ export const OrbitControls: React.FC<OrbitControlsProps> = ({
 
     const handleChange = () => {
       onControlsChange?.(controls)
+      requestRender?.()
     }
 
     controls.addEventListener("change", handleChange)
@@ -69,7 +70,7 @@ export const OrbitControls: React.FC<OrbitControlsProps> = ({
     return () => {
       controls.removeEventListener("change", handleChange)
     }
-  }, [controls, onControlsChange])
+  }, [controls, onControlsChange, requestRender])
 
   useEffect(() => {
     if (!controls) return
@@ -95,6 +96,7 @@ export const OrbitControls: React.FC<OrbitControlsProps> = ({
       controls.target.set(target[0], target[1], target[2])
       controls.update()
     }
+    requestRender?.()
   }, [
     controls,
     autoRotate,
@@ -105,6 +107,7 @@ export const OrbitControls: React.FC<OrbitControlsProps> = ({
     enableDamping,
     dampingFactor,
     target,
+    requestRender,
   ])
 
   useEffect(() => {

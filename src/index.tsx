@@ -10,6 +10,7 @@ export {
 } from "./contexts/CameraControllerContext"
 export { CameraAnimatorWithContext } from "./hooks/cameraAnimation"
 export { useCameraSession } from "./hooks/useCameraSession"
+export type { CadViewport, CadViewportOptions } from "./viewport/CadViewport"
 
 export type { ViewSchematicComponentEvent } from "./utils/pick-schematic-component"
 

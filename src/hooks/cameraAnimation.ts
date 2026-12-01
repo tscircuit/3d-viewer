@@ -1,7 +1,7 @@
 import type * as React from "react"
 import { useCallback, useEffect, useRef } from "react"
 import * as THREE from "three"
-import { useFrame } from "../react-three/ThreeContext"
+import { useFrame, useThree } from "../react-three/ThreeContext"
 import { useCameraController as useCameraControllerContext } from "../contexts/CameraControllerContext"
 
 const easeInOutCubic = (t: number) =>
@@ -31,6 +31,7 @@ export interface CameraController {
 
 // Context-aware CameraAnimator that uses the CameraControllerContext
 export const CameraAnimatorWithContext: React.FC = () => {
+  const { requestRender } = useThree()
   const {
     controlsRef,
     mainCameraRef,
@@ -116,8 +117,9 @@ export const CameraAnimatorWithContext: React.FC = () => {
         startTime: performance.now(),
         duration: durationMs,
       }
+      requestRender?.()
     },
-    [mainCameraRef, controlsRef, defaultTarget],
+    [mainCameraRef, controlsRef, defaultTarget, requestRender],
   )
 
   const animateToPreset = useCallback(
@@ -211,6 +213,8 @@ export const CameraAnimatorWithContext: React.FC = () => {
       controlsRef.current?.target.copy(toTarget)
       controlsRef.current?.update()
       animationRef.current = null
+    } else {
+      requestRender?.()
     }
   })
 

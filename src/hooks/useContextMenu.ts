@@ -3,9 +3,14 @@ import { useState, useCallback, useRef, useEffect } from "react"
 interface ContextMenuProps {
   containerRef: React.RefObject<HTMLDivElement | null>
   onOpen?: (position: { x: number; y: number }) => void
+  enabled?: boolean
 }
 
-export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
+export const useContextMenu = ({
+  containerRef,
+  onOpen,
+  enabled = true,
+}: ContextMenuProps) => {
   const [menuVisible, setMenuVisible] = useState(false)
   const [menuPos, setMenuPos] = useState<{ x: number; y: number }>({
     x: 0,
@@ -16,12 +21,12 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
   const longPressTimeoutRef = useRef<number | null>(null)
   const ignoreNextContextMenuRef = useRef(false)
 
-  const clearLongPressTimeout = () => {
+  const clearLongPressTimeout = useCallback(() => {
     if (longPressTimeoutRef.current !== null) {
       clearTimeout(longPressTimeoutRef.current)
       longPressTimeoutRef.current = null
     }
-  }
+  }, [])
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -91,29 +96,32 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
         clearLongPressTimeout()
       }
     },
-    [containerRef, onOpen],
+    [containerRef, onOpen, clearLongPressTimeout],
   )
 
-  const handleTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!interactionOriginPosRef.current || e.touches.length !== 1) {
-      return
-    }
-    const touch = e.touches[0]
-    if (touch) {
-      const dx = Math.abs(touch.clientX - interactionOriginPosRef.current.x!)
-      const dy = Math.abs(touch.clientY - interactionOriginPosRef.current.y!)
-      const swipeThreshold = 10
+  const handleTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      if (!interactionOriginPosRef.current || e.touches.length !== 1) {
+        return
+      }
+      const touch = e.touches[0]
+      if (touch) {
+        const dx = Math.abs(touch.clientX - interactionOriginPosRef.current.x!)
+        const dy = Math.abs(touch.clientY - interactionOriginPosRef.current.y!)
+        const swipeThreshold = 10
 
-      if (dx > swipeThreshold || dy > swipeThreshold) {
+        if (dx > swipeThreshold || dy > swipeThreshold) {
+          interactionOriginPosRef.current = null
+          clearLongPressTimeout()
+        }
+      } else {
+        // If touch is undefined despite e.touches.length === 1, invalidate.
         interactionOriginPosRef.current = null
         clearLongPressTimeout()
       }
-    } else {
-      // If touch is undefined despite e.touches.length === 1, invalidate.
-      interactionOriginPosRef.current = null
-      clearLongPressTimeout()
-    }
-  }, [])
+    },
+    [clearLongPressTimeout],
+  )
 
   const handleTouchEnd = useCallback(() => {
     clearLongPressTimeout()
@@ -124,7 +132,7 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
         interactionOriginPosRef.current = null
       }
     }, 0)
-  }, [])
+  }, [clearLongPressTimeout])
 
   const handleClickAway = useCallback((e: MouseEvent | TouchEvent) => {
     const target = e.target as Node
@@ -148,7 +156,16 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
   }, []) // setMenuVisible is stable, menuRef is a ref
 
   useEffect(() => {
-    if (menuVisible) {
+    if (!enabled) {
+      setMenuVisible(false)
+      interactionOriginPosRef.current = null
+      ignoreNextContextMenuRef.current = false
+    }
+    return clearLongPressTimeout
+  }, [enabled, clearLongPressTimeout])
+
+  useEffect(() => {
+    if (enabled && menuVisible) {
       document.addEventListener("mousedown", handleClickAway)
       document.addEventListener("touchstart", handleClickAway)
       return () => {
@@ -156,7 +173,7 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
         document.removeEventListener("touchstart", handleClickAway)
       }
     }
-  }, [menuVisible, handleClickAway])
+  }, [enabled, menuVisible, handleClickAway])
 
   const contextMenuEventHandlers = {
     onMouseDown: (e: React.MouseEvent) => {
@@ -177,7 +194,7 @@ export const useContextMenu = ({ containerRef, onOpen }: ContextMenuProps) => {
     menuVisible,
     menuPos,
     menuRef,
-    contextMenuEventHandlers,
+    contextMenuEventHandlers: enabled ? contextMenuEventHandlers : {},
     setMenuVisible, // Expose setMenuVisible for direct control if needed
   }
 }
