@@ -73,48 +73,6 @@ const MyPCBViewer = () => {
 export default MyPCBViewer
 ```
 
-### Embed the viewport in an editor
-
-Use `onViewportReady` to get a typed `CadViewport` handle. External interaction mode lets the host handle pointer and keyboard input and supply its own controls.
-
-```tsx
-import { useState } from "react"
-import {
-  CadViewer,
-  type CadViewerProps,
-  type CadViewport,
-} from "@tscircuit/3d-viewer"
-
-function PlacementViewport({
-  circuitJson,
-}: Pick<CadViewerProps, "circuitJson">) {
-  const [viewport, setViewport] = useState<CadViewport | null>(null)
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => viewport?.setProjection("orthographic")}
-      >
-        Orthographic
-      </button>
-      <CadViewer
-        circuitJson={circuitJson}
-        interactionMode="external"
-        renderMode="demand"
-        onViewportReady={setViewport}
-      />
-    </>
-  )
-}
-```
-
-- `pickComponent` takes pointer `clientX` and `clientY` as `{ x, y }`. It returns a `pcb_component_id` for a visible component. `getComponentObjects` and `getBoardObjects` expose the loaded geometry by Circuit JSON ID.
-- `setComponentTransforms` replaces the temporary previews with a map of PCB component IDs to world-space Three.js matrices. Each matrix transforms the original placement in viewer coordinates, with Z up and dimensions in millimetres. An empty map resets all previews. Models that load later receive the active transform.
-- `addOverlay` attaches caller-owned Three.js objects and returns a removal function. `subscribeFrame` returns an unsubscribe function and runs before each frame. Call `requestRender` after changing an overlay or moving the camera directly in demand mode.
-
-The handle becomes available when the canvas is ready. Models can finish loading later. The callback receives `null` on teardown. Changing projection keeps the canvas and model instances mounted. Pass `geometryEngine="jscad"` for a rigid Circuit JSON board when the host needs to select JSCAD explicitly.
-
 ### Navigate to a schematic component
 
 Pass `onViewSchematicComponent` to enable **Show on schematic** when a user
