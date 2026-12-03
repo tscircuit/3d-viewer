@@ -85,7 +85,7 @@
     "bun-types": "1.2.1",
     "circuit-json-to-gltf": "0.0.143",
     "debug": "^4.4.0",
-    "jscad-planner": "^0.0.18",
+    "jscad-planner": "^0.0.21",
     "jsdom": "^26.0.0",
     "manifold-3d": "3.5.1",
     "react-use-gesture": "^9.1.3",

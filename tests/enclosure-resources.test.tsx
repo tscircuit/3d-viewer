@@ -19,6 +19,7 @@ import {
 } from "../src/react-three/ThreeContext"
 import { JscadBoardTextures } from "../src/three-components/JscadBoardTextures"
 import { JscadModel } from "../src/three-components/JscadModel"
+import type { JscadOperation } from "jscad-planner"
 import * as textureModule from "../src/textures/create-combined-board-textures"
 
 async function withScene(
@@ -70,6 +71,76 @@ const plan = {
 }
 const hover = { addHoverable: () => {}, removeHoverable: () => {} }
 const noop = () => {}
+
+test("JSCAD root collections retain colors through hover, transparency and color overrides", async () => {
+  const roots: JscadOperation[] = [
+    { type: "colorize", color: [1, 0, 0, 1], shape: { type: "cube", size: 2 } },
+    {
+      type: "translate",
+      vector: [3, 0, 0],
+      shape: {
+        type: "colorize",
+        color: [0, 0, 1, 1],
+        shape: { type: "cube", size: 2 },
+      },
+    },
+  ]
+  let disposeGeometry: ReturnType<typeof spyOn> | undefined
+  let disposeMaterial: ReturnType<typeof spyOn> | undefined
+  try {
+    await withScene(async ({ root, rootObject, context }) => {
+      const render = (
+        color?: string,
+        isTranslucent = false,
+        isHovered = false,
+      ) =>
+        act(async () =>
+          root.render(
+            <ThreeContext.Provider value={context}>
+              <HoverContext.Provider value={hover}>
+                <JscadModel
+                  jscadPlan={roots}
+                  color={color}
+                  isTranslucent={isTranslucent}
+                  isHovered={isHovered}
+                  onHover={noop}
+                  onUnhover={noop}
+                />
+              </HoverContext.Provider>
+            </ThreeContext.Provider>,
+          ),
+        )
+      await render()
+      let mesh!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+      rootObject.traverse((object) => {
+        if ((object as THREE.Mesh).isMesh) mesh = object as typeof mesh
+      })
+      const geometry = mesh.geometry
+      const colors = [...geometry.getAttribute("color").array]
+      expect(new Set(colors)).toEqual(new Set([0, 1]))
+      expect(mesh.material.vertexColors).toBe(true)
+      disposeGeometry = spyOn(geometry, "dispose")
+      disposeMaterial = spyOn(mesh.material, "dispose")
+      await render("#00ff00", true, true)
+      expect(mesh.material.vertexColors).toBe(false)
+      expect(mesh.material.color.getHexString()).toBe("00ff00")
+      expect(mesh.material.opacity).toBe(0.5)
+      expect(mesh.material.emissiveIntensity).toBe(0.2)
+      await render()
+      expect(mesh.geometry).toBe(geometry)
+      expect([...geometry.getAttribute("color").array]).toEqual(colors)
+      expect(mesh.material.vertexColors).toBe(true)
+      expect(mesh.material.opacity).toBe(1)
+      expect(mesh.material.emissiveIntensity).toBe(0)
+      expect(disposeGeometry).not.toHaveBeenCalled()
+    })
+    expect(disposeGeometry).toHaveBeenCalledTimes(1)
+    expect(disposeMaterial).toHaveBeenCalledTimes(1)
+  } finally {
+    disposeGeometry?.mockRestore()
+    disposeMaterial?.mockRestore()
+  }
+})
 
 const standaloneCad = cad_component.parse({
   type: "cad_component",

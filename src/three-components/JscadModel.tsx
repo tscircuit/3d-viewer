@@ -1,7 +1,5 @@
 import type { JscadOperation } from "jscad-planner"
-import { executeJscadOperations } from "jscad-planner"
-import jscad from "@jscad/modeling"
-import { convertCSGToThreeGeom } from "jscad-electronics/vanilla"
+import { createJscadGeometry } from "src/utils/create-jscad-geometry"
 import * as THREE from "three"
 import { useState, useEffect } from "react"
 import ContainerWithTooltip from "src/ContainerWithTooltip"
@@ -25,7 +23,7 @@ export const JscadModel = ({
   scale,
   isTranslucent = false,
 }: {
-  jscadPlan: JscadOperation
+  jscadPlan: JscadOperation | JscadOperation[]
   color?: string
   positionOffset?: [number, number, number]
   rotationOffset?: [number, number, number]
@@ -48,13 +46,12 @@ export const JscadModel = ({
   // Geometry belongs to the plan, not the display mode. Own these resources in
   // an effect so replacements, unmounts and StrictMode replay all release them.
   useEffect(() => {
-    const jscadObject = executeJscadOperations(jscad as any, jscadPlan)
-    if (!jscadObject || (!jscadObject.polygons && !jscadObject.sides)) {
+    const geometry = createJscadGeometry(jscadPlan)
+    if (!geometry) {
       setMesh(null)
       return
     }
 
-    const geometry = convertCSGToThreeGeom(jscadObject)
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
       side: THREE.DoubleSide,
