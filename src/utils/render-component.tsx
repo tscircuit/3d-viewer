@@ -1,10 +1,9 @@
-import jscad from "@jscad/modeling"
 import type { AnyCircuitElement } from "circuit-json"
 import {
   convertCSGToThreeGeom,
   getJscadModelForFootprint,
 } from "jscad-electronics/vanilla"
-import { executeJscadOperations } from "jscad-planner"
+import { createJscadGeometry } from "./create-jscad-geometry"
 import * as THREE from "three"
 import * as jscadModeling from "@jscad/modeling"
 import { load3DModel } from "./load-model"
@@ -45,14 +44,10 @@ export async function renderComponent(
 
   // Handle JSCAD models
   if (component.model_jscad) {
-    const jscadObject = executeJscadOperations(
-      jscad as any,
-      component.model_jscad,
-    )
-    if (jscadObject && (jscadObject.polygons || jscadObject.sides)) {
-      const threeGeom = convertCSGToThreeGeom(jscadObject)
+    const threeGeom = createJscadGeometry(component.model_jscad)
+    if (threeGeom) {
       const material = new THREE.MeshStandardMaterial({
-        color: 0x888888,
+        vertexColors: true,
         metalness: 0.5,
         roughness: 0.5,
         side: THREE.DoubleSide,
