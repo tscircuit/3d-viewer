@@ -9,13 +9,21 @@ import { renderComponent } from "../src/utils/render-component"
 const roots: JscadOperation[] = [
   {
     type: "colorize",
-    color: [1, 0, 0, 1],
-    shape: { type: "cuboid", size: [2, 2, 2], center: [-1.5, 0, 0] },
+    color: [1, 0, 0],
+    shape: {
+      type: "translate",
+      vector: [-1.5, 0, 0],
+      shape: { type: "cuboid", size: [2, 2, 2] },
+    },
   },
   {
     type: "colorize",
-    color: [0, 0, 1, 1],
-    shape: { type: "cuboid", size: [2, 2, 2], center: [1.5, 0, 0] },
+    color: [0, 0, 1],
+    shape: {
+      type: "translate",
+      vector: [1.5, 0, 0],
+      shape: { type: "cuboid", size: [2, 2, 2] },
+    },
   },
 ]
 

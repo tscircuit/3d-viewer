@@ -74,13 +74,13 @@ const noop = () => {}
 
 test("JSCAD root collections retain colors through hover, transparency and color overrides", async () => {
   const roots: JscadOperation[] = [
-    { type: "colorize", color: [1, 0, 0, 1], shape: { type: "cube", size: 2 } },
+    { type: "colorize", color: [1, 0, 0], shape: { type: "cube", size: 2 } },
     {
       type: "translate",
       vector: [3, 0, 0],
       shape: {
         type: "colorize",
-        color: [0, 0, 1, 1],
+        color: [0, 0, 1],
         shape: { type: "cube", size: 2 },
       },
     },
