@@ -466,3 +466,153 @@ test("Game Boy Advance dual RP2350 loads its enclosure and explodes without movi
   })
   await expect(page.getByRole("alert")).toHaveCount(0)
 })
+
+for (const engine of ["manifold", "jscad"]) {
+  for (const cameraType of ["perspective", "orthographic"]) {
+    test(`${engine} (${cameraType}): Fit explosion frames large PCB-less displacements, mobile aspect, auto-fit, manual override, and stage instructions`, async ({
+      page,
+    }) => {
+      const mobile = cameraType === "orthographic"
+      if (mobile) {
+        await page.setViewportSize({ width: 420, height: 844 })
+      }
+      const errors: string[] = []
+      page.on("pageerror", (e) => errors.push(e.message))
+      await page.goto(
+        `explosion.html?mode=fit-fixture&engine=${engine}&cameraType=${cameraType}${mobile ? "&viewport=mobile" : ""}`,
+      )
+
+      const countLoadedMeshes = () =>
+        page.evaluate(() => {
+          let loaded = 0
+          window.__TSCIRCUIT_THREE_OBJECT?.traverse((obj: any) => {
+            if (!obj.userData?.cad_component_id) return
+            let hasMesh = false
+            obj.traverse((c: any) => {
+              if (c.isMesh) hasMesh = true
+            })
+            if (hasMesh) loaded++
+          })
+          return loaded
+        })
+      await expect.poll(countLoadedMeshes, { timeout: 30_000 }).toBe(3)
+      await page.waitForTimeout(400)
+
+      await page
+        .locator("canvas")
+        .last()
+        .click({ button: "right", position: { x: 180, y: 250 } })
+      await page
+        .getByRole("menuitem", { name: "Advanced", exact: true })
+        .hover()
+      await page
+        .getByRole("menuitem", { name: "Exploded view…", exact: true })
+        .click()
+
+      const slider = page.getByRole("slider", { name: "Assembly explosion" })
+      await expect(slider).toBeVisible()
+
+      // Stage 1 carries displayName, plain-text non-HTML instructions, and unverified contact notice
+      await slider.fill("1")
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        "Release Snap Bearing",
+      )
+      const instructions = page.getByTestId("explosion-stage-instructions")
+      await expect(instructions).toContainText("<non-html>")
+      expect(await instructions.locator("non-html").count()).toBe(0)
+      await expect(
+        page.getByTestId("explosion-unverified-contact"),
+      ).toContainText("clearance unverified")
+
+      // Stage 2 moves rack far outside initial framing and falls back to stable stage name
+      await slider.fill("2")
+      await expect(slider).toHaveAttribute(
+        "aria-valuetext",
+        "withdraw_rack_far",
+      )
+      await expect(
+        page.getByTestId("explosion-stage-instructions"),
+      ).toHaveCount(0)
+
+      const maxProjectedNdc = () =>
+        page.evaluate(() => {
+          const root = window.__TSCIRCUIT_THREE_OBJECT as any
+          const cam = (window as any).__TSCIRCUIT_MAIN_CAMERA
+          if (!root || !cam) return null
+          root.updateWorldMatrix(true, true)
+          cam.updateMatrixWorld()
+          let maxAbs = 0
+          root.traverseVisible((group: any) => {
+            if (!group.userData?.cad_component_id) return
+            group.traverseVisible((mesh: any) => {
+              if (!mesh.isMesh) return
+              mesh.geometry.computeBoundingBox()
+              const bb = mesh.geometry.boundingBox
+              if (!bb) return
+              for (const fx of [0, 1]) {
+                for (const fy of [0, 1]) {
+                  for (const fz of [0, 1]) {
+                    const p = bb.min
+                      .clone()
+                      .set(
+                        fx ? bb.max.x : bb.min.x,
+                        fy ? bb.max.y : bb.min.y,
+                        fz ? bb.max.z : bb.min.z,
+                      )
+                      .applyMatrix4(mesh.matrixWorld)
+                      .project(cam)
+                    maxAbs = Math.max(maxAbs, Math.abs(p.x), Math.abs(p.y))
+                  }
+                }
+              }
+            })
+          })
+          return {
+            maxAbs,
+            camPos: cam.position.toArray(),
+            zoom: cam.zoom,
+          }
+        })
+
+      // Click Fit explosion and verify all visible solids (including previously removed stage 1 bearing) fit inside viewport
+      await page.getByRole("button", { name: "Fit explosion" }).click()
+      await expect
+        .poll(async () => (await maxProjectedNdc())?.maxAbs ?? 99)
+        .toBeLessThanOrEqual(0.98)
+      const firstFit = await maxProjectedNdc()
+
+      // Repeated fitting does not drift camera or change exploded pose
+      await page.getByRole("button", { name: "Fit explosion" }).click()
+      const secondFit = await maxProjectedNdc()
+      expect(secondFit!.camPos[0]).toBeCloseTo(firstFit!.camPos[0], 5)
+      expect(secondFit!.camPos[1]).toBeCloseTo(firstFit!.camPos[1], 5)
+      expect(secondFit!.camPos[2]).toBeCloseTo(firstFit!.camPos[2], 5)
+      expect(secondFit!.zoom).toBeCloseTo(firstFit!.zoom, 5)
+
+      // Opt-in auto-fit updates on Reset and stops fighting after manual wheel interaction
+      const autoFitCheckbox = page.getByRole("checkbox", {
+        name: "Fit on stage change",
+      })
+      await autoFitCheckbox.check()
+      await page.getByRole("button", { name: "Reset", exact: true }).click()
+      await expect
+        .poll(async () => (await maxProjectedNdc())?.maxAbs ?? 99)
+        .toBeLessThanOrEqual(0.98)
+
+      await page
+        .locator("canvas")
+        .last()
+        .hover({ position: { x: 180, y: 250 } })
+      await page.mouse.wheel(0, 120)
+      await expect(autoFitCheckbox).not.toBeChecked()
+
+      // Switching catalog entries resets explosion cleanly
+      await page.getByRole("button", { name: "Switch catalog entry" }).click()
+      await expect(
+        page.getByRole("slider", { name: "Assembly explosion" }),
+      ).toHaveCount(0)
+      expect(errors).toEqual([])
+    })
+  }
+}

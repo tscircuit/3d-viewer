@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { zIndexMap } from "../../lib/utils/z-index-map"
+import type { ExplosionStageMetadata } from "./stage-metadata"
 
 const rowStyle: CSSProperties = {
   display: "flex",
@@ -39,6 +40,7 @@ const iconPaths = {
   pause: "M9 5v14m6-14v14",
   next: "M19 5v14M5 5l11 7-11 7z",
   reset: "M3 12a9 9 0 1 1 3 6.7M3 12V6m0 6h6",
+  fit: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
 }
 
 function Icon({ name }: { name: keyof typeof iconPaths }) {
@@ -61,22 +63,37 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
 
 export function AssemblyExplosionControl({
   stages,
+  stageMetadata,
   amount,
   onChange,
   error,
   onClose,
   showGuidelines = true,
   onShowGuidelinesChange,
+  onFitExplosion,
+  autoFit = false,
+  onAutoFitChange,
+  onSliderDragChange,
+  onPlayingChange,
 }: {
   stages: string[]
+  stageMetadata?: Record<string, ExplosionStageMetadata>
   amount: number
   onChange: (amount: number) => void
   error?: Error
   onClose?: () => void
   showGuidelines?: boolean
   onShowGuidelinesChange?: (visible: boolean) => void
+  onFitExplosion?: () => void
+  autoFit?: boolean
+  onAutoFitChange?: (enabled: boolean) => void
+  onSliderDragChange?: (dragging: boolean) => void
+  onPlayingChange?: (playing: boolean) => void
 }) {
   const [playing, setPlaying] = useState(false)
+  useEffect(() => {
+    onPlayingChange?.(playing)
+  }, [playing, onPlayingChange])
   const [direction, setDirection] = useState<1 | -1>(1)
   const [stageDuration, setStageDuration] = useState(2)
   const playback = useRef({ amount, onChange })
@@ -114,7 +131,9 @@ export function AssemblyExplosionControl({
   const atEnd = amount >= stages.length
   const reversing = playing && direction === -1
   const resetDisabled = atStart && !playing
-  const stage = atStart ? "Assembled" : stages[Math.ceil(amount) - 1]
+  const stageRef = atStart ? undefined : stages[Math.ceil(amount) - 1]
+  const activeMeta = stageRef ? stageMetadata?.[stageRef] : undefined
+  const stage = atStart ? "Assembled" : (activeMeta?.displayName ?? stageRef)
   const playLabel = playing ? "Pause" : atEnd ? "Replay" : "Play"
   return (
     <section
@@ -147,6 +166,7 @@ export function AssemblyExplosionControl({
         {!error && (
           <span
             title={stage}
+            data-stage-ref={stageRef ?? ""}
             style={{
               flex: 1,
               overflow: "hidden",
@@ -179,6 +199,43 @@ export function AssemblyExplosionControl({
         <div role="alert">Cannot show assembly explosion: {error.message}</div>
       ) : (
         <>
+          {!atStart && activeMeta?.instructions && (
+            <div
+              data-testid="explosion-stage-instructions"
+              style={{
+                margin: "2px 0 4px",
+                padding: "4px 6px",
+                borderRadius: 4,
+                background: "#1c1c1c",
+                color: "#e2e2e2",
+                fontSize: 12,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {activeMeta.instructions}
+            </div>
+          )}
+          {!atStart &&
+            activeMeta?.unverifiedContacts &&
+            activeMeta.unverifiedContacts.length > 0 && (
+              <div
+                role="status"
+                data-testid="explosion-unverified-contact"
+                style={{
+                  margin: "2px 0 4px",
+                  padding: "4px 6px",
+                  borderRadius: 4,
+                  border: "1px solid #8a6d3b",
+                  background: "#332712",
+                  color: "#f5d68e",
+                  fontSize: 11,
+                }}
+              >
+                {activeMeta.unverifiedContacts
+                  .map((contact) => contact.summary)
+                  .join(" • ")}
+              </div>
+            )}
           <input
             aria-label="Assembly explosion"
             aria-valuetext={stage}
@@ -195,6 +252,10 @@ export function AssemblyExplosionControl({
               padding: 0,
               cursor: "pointer",
             }}
+            onPointerDown={() => onSliderDragChange?.(true)}
+            onPointerUp={() => onSliderDragChange?.(false)}
+            onPointerCancel={() => onSliderDragChange?.(false)}
+            onBlur={() => onSliderDragChange?.(false)}
             onChange={(event) => seek(Number(event.target.value))}
           />
           <div
@@ -274,10 +335,33 @@ export function AssemblyExplosionControl({
               >
                 <Icon name="reset" />
               </button>
+              {onFitExplosion && (
+                <button
+                  type="button"
+                  style={buttonStyle}
+                  aria-label="Fit explosion"
+                  title="Fit explosion"
+                  onClick={onFitExplosion}
+                >
+                  <Icon name="fit" />
+                </button>
+              )}
             </div>
             <div
               style={{ ...rowStyle, flexWrap: "wrap", gap: 8, fontSize: 12 }}
             >
+              {onAutoFitChange && (
+                <label style={labelStyle}>
+                  <input
+                    type="checkbox"
+                    style={{ margin: 0, cursor: "pointer" }}
+                    aria-label="Fit on stage change"
+                    checked={autoFit}
+                    onChange={(event) => onAutoFitChange(event.target.checked)}
+                  />
+                  Auto-fit
+                </label>
+              )}
               {onShowGuidelinesChange && (
                 <label style={labelStyle}>
                   <input

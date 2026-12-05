@@ -166,6 +166,7 @@ export const CadViewerContainer = forwardRef<
         }}
         onWheelCapture={() => {
           userInteractedRef.current = true
+          onUserInteraction?.()
         }}
       >
         {!externalInput && <OrientationCubeCanvas />}
