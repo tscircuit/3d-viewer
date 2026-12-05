@@ -19,6 +19,7 @@ import { observeSceneGraph } from "./observe-scene-graph"
 declare global {
   interface Window {
     __TSCIRCUIT_THREE_OBJECT?: THREE.Object3D
+    __TSCIRCUIT_MAIN_CAMERA?: THREE.Camera
   }
 }
 
@@ -121,6 +122,7 @@ export const Canvas = forwardRef<THREE.Object3D, CanvasProps>(
 
       scene.add(rootObject)
       window.__TSCIRCUIT_THREE_OBJECT = rootObject
+      window.__TSCIRCUIT_MAIN_CAMERA = camera
       const state = {
         scene,
         camera,
@@ -206,6 +208,7 @@ export const Canvas = forwardRef<THREE.Object3D, CanvasProps>(
         scene.remove(rootObject)
         if (window.__TSCIRCUIT_THREE_OBJECT === rootObject) {
           window.__TSCIRCUIT_THREE_OBJECT = undefined
+          window.__TSCIRCUIT_MAIN_CAMERA = undefined
         }
       }
     }, [
@@ -232,6 +235,7 @@ export const Canvas = forwardRef<THREE.Object3D, CanvasProps>(
         controlsRef.current?.target ?? defaultTarget,
       )
       const next = { ...current, camera }
+      window.__TSCIRCUIT_MAIN_CAMERA = camera
       activeContext.current = next
       setContextState(next)
       onCreatedRef.current?.({ camera, renderer: current.renderer })

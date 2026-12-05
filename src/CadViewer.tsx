@@ -45,6 +45,7 @@ import type { RootCircuit } from "@tscircuit/core"
 import { useAssemblyExplosion } from "./assembly-explosion/use-assembly-explosion"
 import { AssemblyExplosionContext } from "./assembly-explosion/AssemblyExplosionScene"
 import { AssemblyExplosionControl } from "./assembly-explosion/AssemblyExplosionControl"
+import { fitExplosionCamera } from "./assembly-explosion/fit-explosion-camera"
 import type { AnyCircuitElement } from "circuit-json"
 
 import { CadViewerJscad } from "./CadViewerJscad"
@@ -122,6 +123,14 @@ const CadViewerInner = (props: CadViewerProps) => {
     AnyCircuitElement[] | null
   >(null)
   const explosionPanelOpen = explosionPanelSource === circuitJson
+  const [autoFitSource, setAutoFitSource] = useState<
+    AnyCircuitElement[] | null
+  >(null)
+  const autoFitExplosion = autoFitSource === circuitJson
+  const [sliderDragging, setSliderDragging] = useState(false)
+  const [explosionPlaying, setExplosionPlaying] = useState(false)
+  const syncExplosionPoseRef = useRef<(() => void) | null>(null)
+  const programmaticFitRef = useRef(false)
   const hasAssembly = circuitJson.some(
     (element) => element.type === "cad_component" && !element.pcb_component_id,
   )
@@ -170,7 +179,7 @@ const CadViewerInner = (props: CadViewerProps) => {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("Custom")
   const [referenceObject, setReferenceObject] =
     useState<ReferenceObjectType | null>(null)
-  const { cameraType } = useCameraController()
+  const { cameraType, mainCameraRef, controlsRef } = useCameraController()
   const { visibility, setLayerVisibility } = useLayerVisibility()
   const { showToast } = useToast()
 
@@ -226,6 +235,10 @@ const CadViewerInner = (props: CadViewerProps) => {
   const PRESET_COOLDOWN = 1000 // 1 second cooldown after selecting a preset
 
   const handleUserInteraction = useCallback(() => {
+    if (programmaticFitRef.current) return
+    // Stop automatic explosion fitting after manual camera interaction until re-enabled.
+    setAutoFitSource(null)
+
     // Don't update if we're in the middle of an animation or just selected a preset
     if (
       isAnimatingRef.current ||
@@ -372,6 +385,56 @@ const CadViewerInner = (props: CadViewerProps) => {
     }
   }, [externalInput, autoRotateUserToggled])
 
+  const handleFitExplosion = useCallback(() => {
+    const camera = mainCameraRef.current
+    const rootObject = sceneRef.current?.rootObject
+    if (!camera || !rootObject) return
+    programmaticFitRef.current = true
+    try {
+      syncExplosionPoseRef.current?.()
+      fitExplosionCamera(camera, controlsRef.current, rootObject)
+      sceneRef.current?.requestRender?.()
+    } finally {
+      programmaticFitRef.current = false
+    }
+  }, [mainCameraRef, controlsRef, sceneRef])
+
+  const explosionFitStep = explosionPlaying
+    ? explosion.amount <= 0
+      ? "0"
+      : `stage:${Math.ceil(explosion.amount)}`
+    : `pose:${explosion.amount.toFixed(4)}`
+  const lastAutoFittedKeyRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!explosionPanelOpen || !autoFitExplosion) {
+      lastAutoFittedKeyRef.current = null
+      return
+    }
+    if (sliderDragging) return
+    const visibilityKey = JSON.stringify(objectVisibility)
+    const fitKey = `${explosionFitStep}:${cameraType}:${visibilityKey}`
+    if (lastAutoFittedKeyRef.current === fitKey) return
+    lastAutoFittedKeyRef.current = fitKey
+    handleFitExplosion()
+  }, [
+    explosionPanelOpen,
+    autoFitExplosion,
+    sliderDragging,
+    explosionFitStep,
+    cameraType,
+    objectVisibility,
+    handleFitExplosion,
+  ])
+
+  const explosionContextValue = useMemo(
+    () => ({
+      ...explosion,
+      syncPoseRef: syncExplosionPoseRef,
+    }),
+    [explosion],
+  )
+
   // Sync camera type to localStorage
   useEffect(() => {
     if (!externalInput)
@@ -379,7 +442,7 @@ const CadViewerInner = (props: CadViewerProps) => {
   }, [externalInput, cameraType])
 
   return (
-    <AssemblyExplosionContext.Provider value={explosion}>
+    <AssemblyExplosionContext.Provider value={explosionContextValue}>
       <div
         key={viewerKey}
         ref={containerRef}
@@ -398,13 +461,23 @@ const CadViewerInner = (props: CadViewerProps) => {
         {!externalInput && explosionPanelOpen && (
           <AssemblyExplosionControl
             stages={explosion.stages}
+            stageMetadata={explosion.stageMetadata}
             amount={explosion.amount}
             onChange={explosion.setAmount}
             showGuidelines={explosion.showGuidelines}
             onShowGuidelinesChange={explosion.setShowGuidelines}
+            onFitExplosion={handleFitExplosion}
+            autoFit={autoFitExplosion}
+            onAutoFitChange={(enabled) =>
+              setAutoFitSource(enabled ? circuitJson : null)
+            }
+            onSliderDragChange={setSliderDragging}
+            onPlayingChange={setExplosionPlaying}
             error={explosion.error}
             onClose={() => {
               explosion.setAmount(0)
+              setAutoFitSource(null)
+              setExplosionPlaying(false)
               setExplosionPanelSource(null)
             }}
           />

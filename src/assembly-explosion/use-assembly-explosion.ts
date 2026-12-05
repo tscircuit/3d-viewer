@@ -4,8 +4,10 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import type { AnyCircuitElement } from "circuit-json"
 
 import type { createExplosionEvaluator } from "./create-explosion-evaluator"
+import { extractExplosionStageMetadata } from "./stage-metadata"
 
 const EMPTY: AnyCircuitElement[] = []
+let cachedCreateEvaluator: typeof createExplosionEvaluator | undefined
 
 /** Render TSX once, then use the same serialized program as JSON-only inputs. */
 export function useAssemblyExplosion(
@@ -64,15 +66,17 @@ export function useAssemblyExplosion(
         element.type === "cad_explosion_stage" ||
         element.type === "cad_explosion_move",
     )
-  const [createEvaluator, setCreateEvaluator] =
-    useState<typeof createExplosionEvaluator>()
+  const [createEvaluator, setCreateEvaluator] = useState<
+    typeof createExplosionEvaluator | undefined
+  >(() => cachedCreateEvaluator)
   const [evaluatorError, setEvaluatorError] = useState<Error>()
   useEffect(() => {
-    if (!hasProgram) return
+    if (!hasProgram || cachedCreateEvaluator) return
     let cancelled = false
     setEvaluatorError(undefined)
     import("./create-explosion-evaluator")
       .then((module) => {
+        cachedCreateEvaluator = module.createExplosionEvaluator
         if (!cancelled)
           setCreateEvaluator(() => module.createExplosionEvaluator)
       })
@@ -103,6 +107,10 @@ export function useAssemblyExplosion(
       }
     }
   }, [assembled, rotations, hasProgram, createEvaluator, evaluatorError])
+  const stageMetadata = useMemo(
+    () => extractExplosionStageMetadata(assembled),
+    [assembled],
+  )
   // Store the source with the position so replacing a circuit resets immediately.
   const [selection, setSelection] = useState({ source: assembled, amount: 0 })
   const amount = selection.source === assembled ? selection.amount : 0
@@ -124,6 +132,7 @@ export function useAssemblyExplosion(
     assembled,
     view,
     stages: authored.stages,
+    stageMetadata,
     amount,
     setAmount: (value: number) =>
       setSelection({

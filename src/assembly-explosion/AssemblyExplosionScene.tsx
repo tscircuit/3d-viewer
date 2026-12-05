@@ -1,5 +1,11 @@
 import type { RigidExplosionView } from "./rotation-playback"
-import { createContext, useContext, useEffect, useMemo } from "react"
+import {
+  createContext,
+  type MutableRefObject,
+  useContext,
+  useEffect,
+  useMemo,
+} from "react"
 import type { AssemblyExplosionView } from "@tscircuit/core"
 import type { AnyCircuitElement } from "circuit-json"
 import * as THREE from "three"
@@ -10,6 +16,7 @@ export const AssemblyExplosionContext = createContext<{
   assembled: AnyCircuitElement[]
   view?: RigidExplosionView
   showGuidelines?: boolean
+  syncPoseRef?: MutableRefObject<(() => void) | null>
 } | null>(null)
 
 export function getAssemblyOffsets(
@@ -136,6 +143,18 @@ export function AssemblyExplosionScene() {
       guides.material.dispose()
     }
   }, [rootObject, guides])
+  useEffect(() => {
+    if (!state?.syncPoseRef) return
+    state.syncPoseRef.current = () => {
+      if (state.view || bases.size) {
+        applyAssemblyTransforms(rootObject, transforms, bases)
+        if (!state.view) bases.clear()
+      }
+    }
+    return () => {
+      if (state.syncPoseRef) state.syncPoseRef.current = null
+    }
+  }, [state?.syncPoseRef, state?.view, rootObject, transforms, bases])
   useFrame(() => {
     if (state?.view || bases.size) {
       applyAssemblyTransforms(rootObject, transforms, bases)
