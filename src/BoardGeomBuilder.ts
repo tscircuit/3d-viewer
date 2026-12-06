@@ -30,6 +30,7 @@ import type { GeomContext } from "./GeomContext"
 import { colors, M } from "./geoms/constants"
 import {
   arePointsClockwise,
+  createBoardGeomWithCutouts,
   createBoardGeomWithOutline,
 } from "./geoms/create-board-with-outline"
 import { createHoleWithPolygonPadHoleGeom } from "./geoms/create-hole-with-polygon-pad"
@@ -84,6 +85,7 @@ export class BoardGeomBuilder {
     viaIndex?: number
   }[] = []
   private boardClipGeom: Geom3 | null = null
+  private cutoutsAppliedIn2d = false
 
   private state: BuilderState = "initializing"
   private currentIndex = 0
@@ -142,12 +144,6 @@ export class BoardGeomBuilder {
     const clipDepth = this.ctx.pcbThickness + 2 * BOARD_CLIP_Z_MARGIN
 
     if (this.board.outline && this.board.outline.length > 0) {
-      this.boardGeom = createBoardGeomWithOutline(
-        {
-          outline: this.board.outline!,
-        },
-        this.ctx.pcbThickness,
-      )
       this.boardClipGeom = createBoardGeomWithOutline(
         {
           outline: this.board.outline!,
@@ -156,10 +152,6 @@ export class BoardGeomBuilder {
         { xyOutset: BOARD_CLIP_XY_OUTSET },
       )
     } else {
-      this.boardGeom = cuboid({
-        size: [this.board.width!, this.board.height!, this.ctx.pcbThickness],
-        center: [this.board.center.x, this.board.center.y, 0],
-      })
       this.boardClipGeom = cuboid({
         size: [
           this.board.width! + 2 * BOARD_CLIP_XY_OUTSET,
@@ -169,6 +161,21 @@ export class BoardGeomBuilder {
         center: [this.board.center.x, this.board.center.y, 0],
       })
     }
+
+    // When no 3D hole/via drills will subdivide the board afterwards, apply all
+    // cutouts in 2D before extrusion (~8x faster than sequential 3D BSP splits).
+    const hasDrills =
+      this.plated_holes.length > 0 ||
+      this.holes.length > 0 ||
+      this.pcb_vias.length > 0
+
+    const { boardGeom, cutoutsAppliedIn2d } = createBoardGeomWithCutouts(
+      this.board,
+      this.ctx.pcbThickness,
+      hasDrills ? [] : this.pcb_cutouts,
+    )
+    this.boardGeom = boardGeom
+    this.cutoutsAppliedIn2d = cutoutsAppliedIn2d
     this.state = "processing_plated_holes"
     this.currentIndex = 0
   }
@@ -216,7 +223,9 @@ export class BoardGeomBuilder {
           break
 
         case "processing_cutouts":
-          if (this.currentIndex < this.pcb_cutouts.length) {
+          if (this.cutoutsAppliedIn2d) {
+            this.goToNextState()
+          } else if (this.currentIndex < this.pcb_cutouts.length) {
             this.processCutout(this.pcb_cutouts[this.currentIndex]!)
             this.currentIndex++
           } else {

@@ -1,13 +1,12 @@
 import { colorize } from "@jscad/modeling/src/colors"
 import type { Geom3 } from "@jscad/modeling/src/geometries/types"
-import { cuboid } from "@jscad/modeling/src/primitives"
 import { su } from "@tscircuit/circuit-json-util"
 import type { AnyCircuitElement, PcbBoard, PcbPanel } from "circuit-json"
-import { createBoardGeomWithOutline } from "../geoms/create-board-with-outline"
+import { createBoardGeomWithCutouts } from "../geoms/create-board-with-outline"
 import { getBoardEdgeColor } from "../utils/get-board-edge-color"
 
 /**
- * Creates a simplified board geometry (just the board shape, no components/holes).
+ * Creates a simplified board geometry (board outline with 2D cutouts, no holes/components).
  * Used for initial display while the detailed geometry is being built.
  */
 export const createSimplifiedBoardGeom = (
@@ -42,25 +41,17 @@ export const createSimplifiedBoardGeom = (
     pcbThickness = boardOrPanel.thickness ?? 1.2
   }
 
-  let boardGeom: Geom3
-
-  if (
-    "outline" in boardOrPanel &&
-    boardOrPanel.outline &&
-    boardOrPanel.outline.length > 0
-  ) {
-    boardGeom = createBoardGeomWithOutline(
-      {
-        outline: boardOrPanel.outline,
-      },
-      pcbThickness,
-    )
-  } else {
-    boardGeom = cuboid({
-      size: [boardOrPanel.width ?? 10, boardOrPanel.height ?? 10, pcbThickness],
-      center: [boardOrPanel.center.x, boardOrPanel.center.y, 0],
-    })
-  }
+  const cutouts = su(circuitJson).pcb_cutout.list()
+  const { boardGeom } = createBoardGeomWithCutouts(
+    {
+      center: boardOrPanel.center,
+      width: boardOrPanel.width,
+      height: boardOrPanel.height,
+      outline: "outline" in boardOrPanel ? boardOrPanel.outline : undefined,
+    },
+    pcbThickness,
+    cutouts,
+  )
 
   // Colorize and return the simplified board
   const boardEdgeColor = getBoardEdgeColor({
