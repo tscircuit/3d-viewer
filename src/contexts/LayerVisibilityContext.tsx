@@ -1,10 +1,11 @@
-import React, {
+import type React from "react"
+import {
   createContext,
-  useContext,
-  useState,
-  useEffect,
   useCallback,
+  useContext,
+  useEffect,
   useMemo,
+  useState,
 } from "react"
 
 export interface LayerVisibilityState {
@@ -87,7 +88,7 @@ const defaultVisibility: LayerVisibilityState = {
   assembly: true,
 }
 
-const LayerVisibilityContext = createContext<
+export const LayerVisibilityContext = createContext<
   LayerVisibilityContextType | undefined
 >(undefined)
 
