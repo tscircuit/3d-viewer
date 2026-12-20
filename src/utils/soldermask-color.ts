@@ -48,9 +48,11 @@ export const resolveSoldermaskColor = (
     return null
   }
 
-  const presetName = lowercaseColor as SoldermaskColorPreset
-  const presetColor = SOLDERMASK_PRESET_HEX[presetName]
-  if (presetColor) return new THREE.Color(presetColor)
+  if (Object.hasOwn(SOLDERMASK_PRESET_HEX, lowercaseColor)) {
+    return new THREE.Color(
+      SOLDERMASK_PRESET_HEX[lowercaseColor as SoldermaskColorPreset],
+    )
+  }
 
   const isCssColor =
     Object.hasOwn(THREE.Color.NAMES, lowercaseColor) ||
@@ -65,10 +67,14 @@ export const resolveSoldermaskColor = (
 export const resolveSoldermaskOpacity = (
   requestedColor?: string | null,
 ): number => {
-  const presetName = requestedColor
-    ?.trim()
-    .toLowerCase() as SoldermaskColorPreset
-  return SOLDERMASK_PRESET_OPACITY[presetName] ?? DEFAULT_SOLDERMASK_OPACITY
+  const presetName = requestedColor?.trim().toLowerCase()
+  if (presetName && Object.hasOwn(SOLDERMASK_PRESET_OPACITY, presetName)) {
+    return (
+      SOLDERMASK_PRESET_OPACITY[presetName as SoldermaskColorPreset] ??
+      DEFAULT_SOLDERMASK_OPACITY
+    )
+  }
+  return DEFAULT_SOLDERMASK_OPACITY
 }
 
 /** Match yellow mask pixels before the existing copper-color heuristic. */
@@ -100,10 +106,12 @@ export const compositeSoldermaskOverCopper = ({
 
 export const soldermaskColorToCss = (color: THREE.Color): string => {
   const displayColor = color.clone().convertLinearToSRGB()
+  const clampChannel = (value: number) =>
+    Math.max(0, Math.min(255, Math.round(value * 255)))
   const channels = [
-    Math.round(displayColor.r * 255),
-    Math.round(displayColor.g * 255),
-    Math.round(displayColor.b * 255),
+    clampChannel(displayColor.r),
+    clampChannel(displayColor.g),
+    clampChannel(displayColor.b),
   ]
   return `rgb(${channels.join(",")})`
 }

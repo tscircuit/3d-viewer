@@ -3,7 +3,8 @@ const MM_PER_MIL = MM_PER_INCH / 1000
 
 export type DimensionValue = number | string | null | undefined
 
-const dimensionRegex = /^\s*(-?\d*(?:\.\d+)?)(?:\s*(mm|mil|inch|in|"))?\s*$/i
+const dimensionRegex =
+  /^\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(?:\s*(mm|mil|inch|in|"))?\s*$/i
 
 function normalizeUnit(unit?: string | null): string | undefined {
   if (!unit) return undefined
@@ -25,13 +26,11 @@ export function parseDimensionToMm(value: DimensionValue): number | undefined {
   if (trimmed.length === 0) return undefined
 
   const match = trimmed.match(dimensionRegex)
-  if (!match) {
-    const numeric = Number.parseFloat(trimmed)
-    return Number.isFinite(numeric) ? numeric : undefined
-  }
+  if (!match) return undefined
 
   const [, magnitudeRaw, unitRaw] = match
-  const magnitude = Number.parseFloat(magnitudeRaw || "0")
+  if (!magnitudeRaw) return undefined
+  const magnitude = Number.parseFloat(magnitudeRaw)
   if (!Number.isFinite(magnitude)) return undefined
 
   const unit = normalizeUnit(unitRaw)

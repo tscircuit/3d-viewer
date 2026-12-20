@@ -60,6 +60,52 @@ export function saveCameraSession({
   }
 }
 
+const isFiniteNumberArray = (
+  value: unknown,
+  length: number,
+): value is number[] =>
+  Array.isArray(value) &&
+  value.length === length &&
+  value.every((entry) => typeof entry === "number" && Number.isFinite(entry))
+
+const isOptionalPositiveFiniteNumber = (value: unknown): boolean =>
+  value === undefined ||
+  (typeof value === "number" && Number.isFinite(value) && value > 0)
+
+const isValidStoredCameraSession = (
+  value: unknown,
+): value is StoredCameraSession => {
+  if (!value || typeof value !== "object") return false
+  const candidate = value as Record<string, unknown>
+  if (
+    !isFiniteNumberArray(candidate.position, 3) ||
+    !isFiniteNumberArray(candidate.quaternion, 4) ||
+    !isFiniteNumberArray(candidate.up, 3) ||
+    !isFiniteNumberArray(candidate.target, 3)
+  ) {
+    return false
+  }
+  if (
+    Math.hypot(...candidate.quaternion) === 0 ||
+    Math.hypot(...candidate.up) === 0
+  ) {
+    return false
+  }
+  if (
+    typeof candidate.fov !== "number" ||
+    !Number.isFinite(candidate.fov) ||
+    candidate.fov <= 0 ||
+    candidate.fov >= 180
+  ) {
+    return false
+  }
+  return (
+    isOptionalPositiveFiniteNumber(candidate.perspectiveZoom) &&
+    isOptionalPositiveFiniteNumber(candidate.perspectiveFar) &&
+    isOptionalPositiveFiniteNumber(candidate.orthographicZoom)
+  )
+}
+
 export function loadCameraSession({
   camera,
   controls,
@@ -75,9 +121,9 @@ export function loadCameraSession({
     )
     if (!storedCameraSessionJson) return false
 
-    const storedCameraSession: StoredCameraSession = JSON.parse(
-      storedCameraSessionJson,
-    )
+    const parsed: unknown = JSON.parse(storedCameraSessionJson)
+    if (!isValidStoredCameraSession(parsed)) return false
+    const storedCameraSession = parsed
     camera.position.fromArray(storedCameraSession.position)
     camera.quaternion.fromArray(storedCameraSession.quaternion)
     camera.up.fromArray(storedCameraSession.up)

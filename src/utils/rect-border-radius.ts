@@ -9,7 +9,14 @@ export function clampRectBorderRadius(
   height: number,
   rawRadius: RectBorderRadiusInput,
 ): number {
-  if (typeof rawRadius !== "number" || !Number.isFinite(rawRadius)) {
+  if (
+    typeof rawRadius !== "number" ||
+    !Number.isFinite(rawRadius) ||
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
     return 0
   }
 
