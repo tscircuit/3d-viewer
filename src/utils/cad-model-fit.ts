@@ -66,16 +66,25 @@ export function getCadModelFitScale(
 
   const size = getLocalBoundsSize(object)
 
-  const safeScale: [number, number, number] = [
-    size.x > 0 ? targetSize[0] / size.x : 1,
-    size.y > 0 ? targetSize[1] / size.y : 1,
-    size.z > 0 ? targetSize[2] / size.z : 1,
+  const axisRatios: [number | null, number | null, number | null] = [
+    size.x > 0 && Number.isFinite(targetSize[0]) && targetSize[0] > 0
+      ? targetSize[0] / size.x
+      : null,
+    size.y > 0 && Number.isFinite(targetSize[1]) && targetSize[1] > 0
+      ? targetSize[1] / size.y
+      : null,
+    size.z > 0 && Number.isFinite(targetSize[2]) && targetSize[2] > 0
+      ? targetSize[2] / size.z
+      : null,
   ]
 
   if (fitMode === "fill_bounds") {
-    return safeScale
+    return [axisRatios[0] ?? 1, axisRatios[1] ?? 1, axisRatios[2] ?? 1]
   }
 
-  const uniformScale = Math.min(...safeScale)
+  const validRatios = axisRatios.filter(
+    (ratio): ratio is number => ratio !== null && Number.isFinite(ratio),
+  )
+  const uniformScale = validRatios.length > 0 ? Math.min(...validRatios) : 1
   return [uniformScale, uniformScale, uniformScale]
 }

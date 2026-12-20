@@ -32,24 +32,43 @@ export const fitCameraToBounds = (
   // legible even if the user selected a reference from a side-on view.
   const direction = new THREE.Vector3(0, -0.75, 0.9).normalize()
 
-  let distance = Math.max(camera.position.distanceTo(previousTarget), 5)
+  const safePadding = Number.isFinite(padding) && padding > 0 ? padding : 1.18
+  const rawDistance = camera.position.distanceTo(previousTarget)
+  let distance = Math.max(Number.isFinite(rawDistance) ? rawDistance : 0, 5)
 
   if (camera instanceof THREE.PerspectiveCamera) {
     const verticalFov = THREE.MathUtils.degToRad(camera.getEffectiveFOV())
     const horizontalFov =
-      2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect)
+      Number.isFinite(camera.aspect) && camera.aspect > 0
+        ? 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect)
+        : 0
     const limitingFov = Math.min(verticalFov, horizontalFov)
-    distance = (radius * padding) / Math.sin(limitingFov / 2)
-    camera.far = Math.max(camera.far, distance + radius * padding * 3)
+    const sinHalfFov =
+      Number.isFinite(limitingFov) && limitingFov > 0 && limitingFov < Math.PI
+        ? Math.sin(limitingFov / 2)
+        : 0
+    distance =
+      sinHalfFov > 0
+        ? (radius * safePadding) / sinHalfFov
+        : Math.max(distance, radius * safePadding * 2)
+    camera.far = Math.max(
+      Number.isFinite(camera.far) ? camera.far : 0,
+      distance + radius * safePadding * 3,
+    )
     camera.updateProjectionMatrix()
   } else if (camera instanceof THREE.OrthographicCamera) {
     const halfViewWidth = Math.abs(camera.right - camera.left) / 2
     const halfViewHeight = Math.abs(camera.top - camera.bottom) / 2
-    camera.zoom = Math.min(
-      halfViewWidth / (radius * padding),
-      halfViewHeight / (radius * padding),
-    )
-    distance = Math.max(distance, radius * padding * 2)
+    if (halfViewWidth > 0 && halfViewHeight > 0) {
+      const nextZoom = Math.min(
+        halfViewWidth / (radius * safePadding),
+        halfViewHeight / (radius * safePadding),
+      )
+      if (Number.isFinite(nextZoom) && nextZoom > 0) {
+        camera.zoom = nextZoom
+      }
+    }
+    distance = Math.max(distance, radius * safePadding * 2)
     camera.updateProjectionMatrix()
   }
 

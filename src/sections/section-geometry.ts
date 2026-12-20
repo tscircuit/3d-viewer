@@ -18,15 +18,31 @@ export function findSectionLoops(input: {
   offset: number
   epsilon?: number
 }): { loops: Point2[][]; openChains: number } {
-  const { positions, axis, offset, epsilon = 0.00001 } = input
+  const { positions, axis, offset } = input
+  const epsilon =
+    input.epsilon !== undefined &&
+    Number.isFinite(input.epsilon) &&
+    input.epsilon > 0
+      ? input.epsilon
+      : 0.00001
+  if (!Number.isFinite(offset) || positions.length < 9)
+    return { loops: [], openChains: 0 }
+  const triangleFloatLength = positions.length - (positions.length % 9)
   const k = axis === "x" ? 0 : axis === "y" ? 1 : 2
   let minimum = Infinity,
     maximum = -Infinity
-  for (let i = k; i < positions.length; i += 3) {
-    minimum = Math.min(minimum, positions[i]!)
-    maximum = Math.max(maximum, positions[i]!)
+  for (let i = k; i < triangleFloatLength; i += 3) {
+    const coord = positions[i]!
+    if (!Number.isFinite(coord)) continue
+    minimum = Math.min(minimum, coord)
+    maximum = Math.max(maximum, coord)
   }
-  if (offset <= minimum + epsilon || offset >= maximum - epsilon)
+  if (
+    !Number.isFinite(minimum) ||
+    !Number.isFinite(maximum) ||
+    offset <= minimum + epsilon ||
+    offset >= maximum - epsilon
+  )
     return { loops: [], openChains: 0 }
   const u = (k + 1) % 3
   const v = (k + 2) % 3
@@ -35,7 +51,7 @@ export function findSectionLoops(input: {
   const edges = new Set<string>()
   const key = (p: Point2) =>
     `${Math.round(p[0] / epsilon)},${Math.round(p[1] / epsilon)}`
-  for (let i = 0; i < positions.length; i += 9) {
+  for (let i = 0; i < triangleFloatLength; i += 9) {
     const hits: Point2[] = []
     const distances = [0, 1, 2].map((j) => positions[i + j * 3 + k]! - offset)
     // Tangencies and triangles lying on the plane are not new cut surfaces.
@@ -137,6 +153,11 @@ function contains(p: Point2, polygon: Point2[]) {
 
 export function buildSectionCap(loops: Point2[][], spec: SectionSpec) {
   const rings = loops
+    .filter(
+      (points) =>
+        points.length >= 3 &&
+        points.every((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])),
+    )
     .map((points) => ({
       points,
       area: Math.abs(

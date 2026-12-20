@@ -38,7 +38,7 @@ export function createRotationPlayback(
         t.type === "cad_component"
           ? [t.cad_component_id]
           : t.type === "cad_explosion_stage"
-            ? stageById.get(t.cad_explosion_stage_id)!.cad_component_ids
+            ? (stageById.get(t.cad_explosion_stage_id)?.cad_component_ids ?? [])
             : [],
       ),
     ),
@@ -172,7 +172,8 @@ export function createRotationPlayback(
       circuitJson: view.circuitJson.map((e) => {
         if (e.type !== "cad_component" || !transforms.has(e.cad_component_id))
           return e
-        const original = components.get(e.cad_component_id)!
+        const original = components.get(e.cad_component_id)
+        if (!original) return e
         const matrix = transforms.get(e.cad_component_id)!
         const position = new Vector3(
           original.position.x,
