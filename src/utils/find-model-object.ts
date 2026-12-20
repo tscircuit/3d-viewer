@@ -6,12 +6,15 @@ export const findModelObject = (
   root: THREE.Object3D,
   objectId: string,
 ): THREE.Object3D | undefined => {
+  if (!objectId) return undefined
   // traverse is depth-first, so the first match is the outermost model node.
   let model: THREE.Object3D | undefined
   root.traverse((object) => {
-    const { cad_component_id, cad_cable_id } = object.userData
-    if (!model && (cad_component_id ?? cad_cable_id) === objectId)
-      model = object
+    if (model) return
+    const userData = object.userData
+    if (!userData) return
+    const matchedId = userData.cad_component_id || userData.cad_cable_id
+    if (matchedId === objectId) model = object
   })
   return model
 }
