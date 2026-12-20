@@ -9,14 +9,15 @@ export function getRuntimeAssetUrl(
   version: string,
   path: string,
 ): string {
-  const baseUrl =
+  const normalizedPath = path.replace(/^\/+/, "")
+  const rawBaseUrl =
     typeof window !== "undefined" ? window.TSCIRCUIT_JSCDN_BASE_URL : undefined
+  const baseUrl = rawBaseUrl?.trim()
   if (!baseUrl) {
-    return `https://cdn.jsdelivr.net/npm/${packageName}@${version}/${path}`
+    return `https://cdn.jsdelivr.net/npm/${packageName}@${version}/${normalizedPath}`
   }
 
-  return new URL(
-    `${baseUrl.replace(/\/+$/, "")}/${packageName}/${version}/${path}`,
-    window.location.href,
-  ).href
+  const assetUrl = `${baseUrl.replace(/\/+$/, "")}/${packageName}/${version}/${normalizedPath}`
+  const baseHref = window.location?.href
+  return baseHref ? new URL(assetUrl, baseHref).href : new URL(assetUrl).href
 }

@@ -6,9 +6,16 @@ export const pickVisibleMesh = (
   position: { x: number; y: number },
 ): THREE.Mesh | undefined => {
   if (!scene) return
+  if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) return
   const { camera, rootObject, renderer } = scene
   const rect = renderer.domElement.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
+  if (
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height) ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  )
+    return
   if (
     position.x < rect.left ||
     position.x > rect.right ||

@@ -48,7 +48,10 @@ function applyFaceColorGroups(
 
   const materials = [defaultMaterial]
   const materialIndexByColor = new Map<string, number>()
-  const triangleCount = mesh.index.array.length / 3
+  const triangleCount = Math.floor(mesh.index.array.length / 3)
+  if (triangleCount <= 0) {
+    return materials
+  }
 
   let triangleIndex = 0
   let faceIndex = 0
@@ -72,10 +75,26 @@ function applyFaceColorGroups(
     let materialIndex = 0
 
     if (currentFace) {
-      if (triangleIndex < currentFace.first) {
-        lastTriangleExclusive = currentFace.first
+      const faceFirst = Math.floor(currentFace.first)
+      const faceLast = Math.floor(currentFace.last)
+      if (
+        !Number.isFinite(faceFirst) ||
+        !Number.isFinite(faceLast) ||
+        faceLast < faceFirst ||
+        faceLast < triangleIndex ||
+        faceFirst >= triangleCount
+      ) {
+        faceIndex += 1
+        continue
+      }
+
+      const clampedFirst = Math.max(0, faceFirst)
+      const clampedLast = Math.min(triangleCount - 1, faceLast)
+
+      if (triangleIndex < clampedFirst) {
+        lastTriangleExclusive = clampedFirst
       } else {
-        lastTriangleExclusive = currentFace.last + 1
+        lastTriangleExclusive = clampedLast + 1
         materialIndex = getMaterialIndexForFace(currentFace.color)
         faceIndex += 1
       }
@@ -87,9 +106,10 @@ function applyFaceColorGroups(
         (lastTriangleExclusive - triangleIndex) * 3,
         materialIndex,
       )
+      triangleIndex = lastTriangleExclusive
+    } else {
+      break
     }
-
-    triangleIndex = lastTriangleExclusive
   }
 
   return materials
@@ -106,15 +126,15 @@ export function occtMeshesToGroup(meshes: OcctMesh[]): Group {
 
     const geometry = new BufferGeometry()
     geometry.setAttribute("position", new Float32BufferAttribute(positions, 3))
+    geometry.setIndex(indices)
 
     const normals = mesh.attributes.normal?.array ?? []
-    if (normals.length) {
+    if (normals.length === positions.length) {
       geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3))
     } else {
       geometry.computeVertexNormals()
     }
 
-    geometry.setIndex(indices)
     geometry.clearGroups()
 
     const materials = applyFaceColorGroups(geometry, mesh)

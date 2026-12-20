@@ -23,8 +23,10 @@ export const getMinimumDollyDistance = ({
   const scaledInitialOrbitDistance = Number.isFinite(initialOrbitDistance)
     ? initialOrbitDistance * MINIMUM_DOLLY_DISTANCE_RATIO
     : 0
+  const safeNear =
+    Number.isFinite(camera.near) && camera.near > 0 ? camera.near : 0
 
-  return Math.max(scaledInitialOrbitDistance, camera.near, Number.EPSILON)
+  return Math.max(scaledInitialOrbitDistance, safeNear, Number.EPSILON)
 }
 
 /**
@@ -39,6 +41,9 @@ export const applyInfiniteDolly = ({
   minimumDollyDistance,
 }: ApplyInfiniteDollyOptions) => {
   if (!(camera instanceof THREE.PerspectiveCamera)) return false
+  if (!Number.isFinite(minimumDollyDistance) || minimumDollyDistance <= 0) {
+    return false
+  }
 
   const orbitDistance = controls.getDistance()
   if (Number.isFinite(orbitDistance) && orbitDistance >= minimumDollyDistance) {
