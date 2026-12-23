@@ -150,8 +150,8 @@ export function findSectionLoops(input: {
     } else {
       points[idB] = [p1x, p1y]
     }
-    const lo = idA < idB ? idA : idB
-    const hi = idA < idB ? idB : idA
+    const lo = Math.min(idA, idB)
+    const hi = Math.max(idA, idB)
     const edgeKey = lo * PAIR_STRIDE + hi
     if (seenEdges.has(edgeKey)) continue
     seenEdges.add(edgeKey)
