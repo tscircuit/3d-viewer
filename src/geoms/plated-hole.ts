@@ -75,6 +75,7 @@ export const platedHole = (
     const outerHeight = plated_hole.outer_height || plated_hole.hole_height || 0
     const holeWidth = plated_hole.hole_width || 0
     const holeHeight = plated_hole.hole_height || 0
+    const rotationRadians = ((plated_hole.ccw_rotation || 0) * Math.PI) / 180
 
     // Create the outer copper body as an elliptical cylinder
     const copperBody = (() => {
@@ -87,7 +88,10 @@ export const platedHole = (
       })
       // Scale the circle to create an ellipse
       const scaled = scale([outerWidth / 2, outerHeight / 2, 1], circle)
-      return translate([plated_hole.x, plated_hole.y, 0], scaled)
+      const oriented = rotationRadians
+        ? rotate([0, 0, rotationRadians], scaled)
+        : scaled
+      return translate([plated_hole.x, plated_hole.y, 0], oriented)
     })()
 
     const copperSolid = maybeClip(copperBody, clipGeom)
@@ -105,7 +109,10 @@ export const platedHole = (
         [Math.max(holeWidth / 2, 0.01), Math.max(holeHeight / 2, 0.01), 1],
         circle,
       )
-      return translate([plated_hole.x, plated_hole.y, 0], scaled)
+      const oriented = rotationRadians
+        ? rotate([0, 0, rotationRadians], scaled)
+        : scaled
+      return translate([plated_hole.x, plated_hole.y, 0], oriented)
     })()
 
     return colorize(colors.copper, subtract(copperSolid, drill)) as Geom3
@@ -116,6 +123,8 @@ export const platedHole = (
     const padWidth = plated_hole.rect_pad_width || plated_hole.hole_diameter
     const padHeight = plated_hole.rect_pad_height || plated_hole.hole_diameter
     const rectBorderRadius = extractRectBorderRadius(plated_hole)
+    const rectRotationRadians =
+      ((plated_hole.rect_ccw_rotation || 0) * Math.PI) / 180
     // Create a solid copper shape that connects the top and bottom pads
     const copperSolid = maybeClip(
       union(
@@ -127,9 +136,12 @@ export const platedHole = (
             segments: RECT_PAD_SEGMENTS,
           })
           const extruded = extrudeLinear({ height: copperFillHeight }, rect2d)
+          const oriented = rectRotationRadians
+            ? rotate([0, 0, rectRotationRadians], extruded)
+            : extruded
           return translate(
             [plated_hole.x, plated_hole.y, -copperFillHeight / 2],
-            extruded,
+            oriented,
           )
         })(),
         // Plated barrel around hole (ensured connection with pads)
