@@ -26,8 +26,26 @@ function computePointInFront(
 }
 
 export const OrientationCubeCanvas = () => {
-  const { mainCameraRef } = useCameraController()
+  const {
+    mainCameraRef,
+    controlsRef,
+    defaultTarget,
+    baseDistance,
+    controller,
+  } = useCameraController()
   const containerRef = useRef<HTMLDivElement>(null)
+  const cameraContextRef = useRef({
+    controlsRef,
+    defaultTarget,
+    baseDistance,
+    controller,
+  })
+  cameraContextRef.current = {
+    controlsRef,
+    defaultTarget,
+    baseDistance,
+    controller,
+  }
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -137,6 +155,71 @@ export const OrientationCubeCanvas = () => {
     group.add(topText)
     group.add(bottomText)
 
+    const raycaster = new THREE.Raycaster()
+    const pointer = new THREE.Vector2()
+
+    const getCubeIntersection = (event: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return null
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+      group.updateMatrixWorld(true)
+      camera.updateMatrixWorld(true)
+      raycaster.setFromCamera(pointer, camera)
+      return raycaster.intersectObject(box, false)[0] ?? null
+    }
+
+    const handlePointerMove = (event: MouseEvent) => {
+      canvas.style.cursor = getCubeIntersection(event) ? "pointer" : "default"
+    }
+
+    const handlePointerLeave = () => {
+      canvas.style.cursor = "default"
+    }
+
+    const handleClick = (event: MouseEvent) => {
+      const hit = getCubeIntersection(event)
+      if (!hit?.face) return
+
+      const {
+        controller: activeController,
+        controlsRef: activeControlsRef,
+        defaultTarget: activeDefaultTarget,
+        baseDistance: activeBaseDistance,
+      } = cameraContextRef.current
+      if (!activeController) return
+
+      event.stopPropagation()
+
+      const worldNormal = hit.face.normal
+        .clone()
+        .applyQuaternion(group.quaternion)
+      const dirX = Math.round(worldNormal.x)
+      const dirY = Math.round(worldNormal.y)
+      const dirZ = Math.round(worldNormal.z)
+
+      const target = activeControlsRef.current?.target ?? activeDefaultTarget
+      const currentDistance = mainCameraRef.current
+        ? mainCameraRef.current.position.distanceTo(target)
+        : activeBaseDistance
+      const distance =
+        currentDistance > 0 ? currentDistance : activeBaseDistance
+
+      activeController.animateTo({
+        position: [
+          target.x + dirX * distance,
+          target.y + dirY * distance,
+          target.z + dirZ * distance,
+        ],
+        target: [target.x, target.y, target.z],
+        up: [0, 0, 1],
+      })
+    }
+
+    canvas.addEventListener("pointermove", handlePointerMove)
+    canvas.addEventListener("pointerleave", handlePointerLeave)
+    canvas.addEventListener("click", handleClick)
+
     // Animation loop
     let animationFrameId: number | null = null
     let isVisible = true
@@ -168,6 +251,9 @@ export const OrientationCubeCanvas = () => {
     return () => {
       // StrictMode clears DOM refs before replaying passive effects, so clean up
       // the canvas owned by this effect instead of reading containerRef.current.
+      canvas.removeEventListener("pointermove", handlePointerMove)
+      canvas.removeEventListener("pointerleave", handlePointerLeave)
+      canvas.removeEventListener("click", handleClick)
       visibilityObserver.disconnect()
       canvas.remove()
 
