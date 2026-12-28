@@ -3,13 +3,7 @@ import { CadViewer } from "src/CadViewer"
 import complexBoardCircuitJson from "./assets/complex-board.json"
 
 type SoldermaskColor =
-  | "green"
-  | "red"
-  | "blue"
-  | "purple"
-  | "black"
-  | "white"
-  | "yellow"
+  "green" | "red" | "blue" | "purple" | "black" | "white" | "yellow"
 
 const SOLDER_MASK_STORY_ELEMENT_TYPES = new Set([
   "pcb_board",
