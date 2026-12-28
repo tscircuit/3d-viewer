@@ -8,6 +8,7 @@ import * as THREE from "three"
 import { useThree } from "src/react-three/ThreeContext"
 import ContainerWithTooltip from "src/ContainerWithTooltip"
 import { configureObjectShadows } from "src/utils/configure-object-shadows"
+import { normalizeFootprintString } from "src/utils/normalize-footprint-string"
 
 export const FootprinterModel = ({
   positionOffset,
@@ -31,16 +32,28 @@ export const FootprinterModel = ({
   const { rootObject } = useThree()
   const group = useMemo(() => {
     if (!footprint) return null
-    const { geometries } = getJscadModelForFootprint(footprint, jscadModeling)
+    const normalizedFootprint = normalizeFootprintString(footprint)
+    let modelResult: { geometries?: any[] } | null = null
+    try {
+      modelResult = getJscadModelForFootprint(
+        normalizedFootprint,
+        jscadModeling,
+      )
+    } catch {
+      return null
+    }
+    const geometries = modelResult?.geometries
+    if (!Array.isArray(geometries) || geometries.length === 0) return null
 
     const group = new THREE.Group()
 
     for (const geomInfo of geometries.flat(Infinity) as any[]) {
-      const geom = geomInfo.geom
+      if (!geomInfo) continue
+      const geom = geomInfo.geom ?? geomInfo
       if (!geom || (!geom.polygons && !geom.sides)) {
         continue
       }
-      const color = new THREE.Color(geomInfo.color)
+      const color = new THREE.Color(geomInfo.color ?? [0.6, 0.6, 0.6])
       color.convertLinearToSRGB()
       const geomWithColor = { ...geom, color: [color.r, color.g, color.b] }
 

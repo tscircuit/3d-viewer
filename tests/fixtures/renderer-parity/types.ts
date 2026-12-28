@@ -2,10 +2,7 @@ import type { AnyCircuitElement } from "circuit-json"
 
 export type ComparisonView = "oblique" | "side"
 export type CalibrationMutation =
-  | "none"
-  | "origin-shift"
-  | "reverse-x"
-  | "wrong-order"
+  "none" | "origin-shift" | "reverse-x" | "wrong-order"
 
 export interface PreparedComparison {
   id: string
