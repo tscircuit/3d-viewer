@@ -1,7 +1,7 @@
 import type { AnyCircuitElement } from "circuit-json"
 import type * as THREE from "three"
 import { pickVisibleMesh } from "./pick-visible-mesh"
-import { getGlbComponentMetadata } from "./prerendered-glb"
+import { getGlbComponentMetadata, matchesGlbComponent } from "./prerendered-glb"
 
 export interface PickedSceneObject {
   /** cad_component_id, cad_cable_id, or the rendered pcb_board_id/pcb_panel_id */
@@ -27,17 +27,20 @@ export const pickSceneObject = (
       cad_cable_id: cadCableId,
     } = object.userData
     if (cadComponentId) {
+      const metadata = getGlbComponentMetadata(object)
+      const isGlb = metadata?.cad_component_id === cadComponentId
+      if (isGlb && metadata?.componentName) {
+        return { objectId: cadComponentId, name: metadata.componentName }
+      }
       const cad = circuitJson.find(
         (e) =>
           e.type === "cad_component" && e.cad_component_id === cadComponentId,
       )
-      if (cad?.type !== "cad_component") {
-        const metadata = getGlbComponentMetadata(object)
-        if (metadata && metadata.cad_component_id === cadComponentId)
-          return {
-            objectId: cadComponentId,
-            name: metadata.componentName ?? cadComponentId,
-          }
+      if (
+        cad?.type !== "cad_component" ||
+        (isGlb && metadata && !matchesGlbComponent(metadata, cad))
+      ) {
+        if (isGlb) return { objectId: cadComponentId, name: cadComponentId }
         return
       }
       const source = circuitJson.find(

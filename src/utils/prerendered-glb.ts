@@ -1,3 +1,4 @@
+import type { CadComponent } from "circuit-json"
 import { restoreTemporaryMaterials } from "./temporary-materials"
 import * as THREE from "three"
 import { GLTFLoader } from "three-stdlib"
@@ -31,6 +32,20 @@ export function getGlbComponentMetadata(
     if (typeof metadata[key] === "string") result[key] = metadata[key]
   }
   return result
+}
+
+/** CAD ids can be reused across revisions. Only borrow compatible JSON metadata. */
+export function matchesGlbComponent(
+  metadata: GlbComponentMetadata,
+  cad: CadComponent,
+) {
+  return (
+    (!metadata.source_component_id ||
+      metadata.source_component_id === cad.source_component_id) &&
+    (!metadata.pcb_component_id ||
+      !cad.pcb_component_id ||
+      metadata.pcb_component_id === cad.pcb_component_id)
+  )
 }
 
 /** Convert the exporter's +Y-up mm scene to the viewer's +Z-up mm scene.
