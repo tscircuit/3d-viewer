@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test"
+import type { AnyCircuitElement } from "circuit-json"
 import * as THREE from "three"
 import { disposeGlbScene, loadGlbScene } from "../src/utils/prerendered-glb"
 import { pickSceneObject } from "../src/utils/pick-scene-object"
@@ -31,20 +32,38 @@ test("loads GLB bytes without model requests and retains names and per-instance 
       },
     } as THREE.WebGLRenderer,
   }
+  // A different revision can reuse the same CAD and PCB ids.
+  const otherCircuit = [
+    { type: "source_component", source_component_id: "old", name: "R9" },
+    {
+      type: "pcb_component",
+      pcb_component_id: "pcb1",
+      source_component_id: "old",
+    },
+    {
+      type: "cad_component",
+      cad_component_id: "cad1",
+      source_component_id: "old",
+    },
+  ] as AnyCircuitElement[]
   for (const [x, id] of [
     [5, "cad1"],
     [15, "cad2"],
   ] as const) {
     scene.camera.position.set(x, 7, 30)
-    expect(pickSceneObject(scene, { x: 100, y: 100 }, [])).toEqual({
-      objectId: id,
-      name: "U1",
-    })
-    expect(pickSchematicComponent(scene, { x: 100, y: 100 }, [])).toEqual({
-      source_component_id: "source1",
-      pcb_component_id: "pcb1",
-      refdes: "U1",
-    })
+    for (const circuitJson of [[], otherCircuit]) {
+      expect(pickSceneObject(scene, { x: 100, y: 100 }, circuitJson)).toEqual({
+        objectId: id,
+        name: "U1",
+      })
+      expect(
+        pickSchematicComponent(scene, { x: 100, y: 100 }, circuitJson),
+      ).toEqual({
+        source_component_id: "source1",
+        pcb_component_id: "pcb1",
+        refdes: "U1",
+      })
+    }
   }
   const cad1 = model.getObjectByProperty("name", "U1")!
   const bounds = new THREE.Box3().setFromObject(cad1)

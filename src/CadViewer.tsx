@@ -456,11 +456,11 @@ const CadViewerInner = (props: CadViewerProps) => {
           <ContextMenu
             hasAssembly={hasAssembly}
             objectName={selectedObject?.name}
-            hiddenComponents={getHiddenSceneObjects(
-              circuitJson,
-              objectVisibility,
-              sceneRef.current?.rootObject,
-            )}
+            hiddenComponents={getHiddenSceneObjects(circuitJson, {
+              ...objectVisibility,
+              rootObject: sceneRef.current?.rootObject,
+              preRendered: glbSource !== undefined,
+            })}
             onUnhideComponent={(id) => {
               unhideObject(id)
               closeMenu()

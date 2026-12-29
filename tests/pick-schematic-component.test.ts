@@ -92,3 +92,24 @@ test("background, unowned mechanical models, and incomplete identities have no a
   expect(pickSchematicComponent(scene, position, circuitJson)).toBeUndefined()
   expect(pickSchematicComponent(null, position, circuitJson)).toBeUndefined()
 })
+
+test("partial GLB metadata permits matching JSON but rejects a different source", () => {
+  const scene = setup()
+  scene.group.userData.tscircuit = {
+    pcb_component_id: "pcb_r1",
+    source_component_id: "source_r1",
+  }
+  expect(pickSchematicComponent(scene, position, circuitJson)?.refdes).toBe(
+    "R1",
+  )
+  scene.group.userData.tscircuit = {
+    pcb_component_id: "pcb_r1",
+    componentName: "Q2",
+  }
+  expect(pickSchematicComponent(scene, position, circuitJson)).toBeUndefined()
+  scene.group.userData.tscircuit = {
+    pcb_component_id: "pcb_r1",
+    source_component_id: "source_other",
+  }
+  expect(pickSchematicComponent(scene, position, circuitJson)).toBeUndefined()
+})

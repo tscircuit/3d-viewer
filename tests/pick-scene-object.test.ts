@@ -122,3 +122,20 @@ test("picks the board group as one object, and cables by name", () => {
     name: "J1-J2",
   })
 })
+
+test("unnamed GLB components only borrow compatible source names", () => {
+  const scene = setup()
+  scene.group.userData.tscircuit = {
+    cad_component_id: "case_cad",
+    source_component_id: "case_source",
+  }
+  expect(pickSceneObject(scene, position, circuitJson)?.name).toBe("CASE")
+  scene.group.userData.tscircuit.pcb_component_id = "other_board_part"
+  const incompatible = [
+    circuitJson[0],
+    { ...circuitJson[1], pcb_component_id: "pcb1" },
+  ] as AnyCircuitElement[]
+  expect(pickSceneObject(scene, position, incompatible)?.name).toBe("case_cad")
+  scene.group.userData.tscircuit.source_component_id = "other"
+  expect(pickSceneObject(scene, position, circuitJson)?.name).toBe("case_cad")
+})
