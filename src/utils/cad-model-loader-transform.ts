@@ -211,10 +211,13 @@ export function getCadLoaderTransformConfig(
 ): CoordinateTransformConfig | undefined {
   return getDefaultModelTransform(cad, {
     usingGlbCoordinates:
-      modelType === "gltf" || modelType === "glb" || modelType === "jscad",
+      modelType === "gltf" ||
+      modelType === "glb" ||
+      modelType === "jscad" ||
+      modelType === "footprinter",
     usingObjFormat: modelType === "obj" || modelType === "wrl",
     usingStepFormat: modelType === "step",
-    hasFootprinterModel: modelType === "footprinter",
+    hasFootprinterModel: false,
   })
 }
 

@@ -293,8 +293,15 @@ export const AnyCadComponent = ({
       <FootprinterModel
         positionOffset={adjustedPosition}
         rotationOffset={rotationOffset}
+        modelOffset={modelTransform.modelPosition}
+        modelRotation={modelTransform.modelRotation}
+        sourceCoordinateTransform={getCadLoaderTransformMatrix(
+          getCadLoaderTransformConfig(cad_component, "footprinter"),
+        )}
         footprint={cad_component.footprinter_string}
         scale={modelTransform.scale}
+        modelSize={modelTransform.size}
+        modelFitMode={modelTransform.fitMode}
         onHover={handleHover}
         onUnhover={handleUnhover}
         isHovered={isHovered}
